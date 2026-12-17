@@ -1,0 +1,20 @@
+Link the native core and include <NinaUI> in your C++17 or C++20 application.
+
+    find_package(NinaUI CONFIG REQUIRED)
+    target_link_libraries(my_app PRIVATE NinaUI::NinaUI)
+
+With the modern feature, include <NinaModern> and use the following targets.
+
+    find_package(NinaUI CONFIG REQUIRED COMPONENTS Modern)
+    target_link_libraries(my_app PRIVATE NinaUI::Modern)
+
+In Visual Studio with MSVC x64, enable /utf-8. When the include and library
+directories are on the search path, <NinaUI> selects NinaUI.lib automatically.
+Use <NinaModern> to add NinaModern.lib. Define NINA_NO_AUTOLINK to specify
+the libraries yourself. A finished executable needs no NinaUI DLL.
+
+On Linux provide pkg-config, GTK 4.10+, Cairo and
+PangoCairo development files on both the build and consumer systems.
+
+This development overlay reads sources outside the port directory. Use
+--classic --editable and a fresh --x-install-root after editing the checkout.

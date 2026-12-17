@@ -1,0 +1,36 @@
+﻿#pragma once
+
+#include "context.h"
+
+// 平台契约只传递标准 C++ 类型。每个构建仅编译一套系统实现，调用方不必引入 SDK 头文件。
+namespace NinaUI::detail::platform {
+void init();
+void shutdown();
+void run();
+void create(Node& node, const std::string& text);
+void destroy(Node& node);
+void set_text(Node& node, const std::string& text);
+std::string get_text(Node& node);
+void set_bounds(Node& node, Rect bounds);
+void update_scroll(Node& window);
+int scroll_offset(const Node& window);
+void scroll_to(Node& window, int offset);
+void set_visible(Node& node, bool visible);
+void set_enabled(Node& node, bool enabled);
+void set_value(Node& node, int value);
+int get_value(Node& node);
+void redraw(Node& node);
+void set_backend(Node& node, GraphicsBackend backend);
+void set_button_paint(Node& node, bool enabled);
+void set_draggable(Node& node, bool enabled);
+void set_file_drop(Node& node, bool enabled);
+void set_clipboard(const std::string& text);
+std::string get_clipboard();
+void message(Node& parent, const std::string& title, const std::string& text);
+std::string open_file(Node& parent);
+void set_opacity(Node& node, double opacity);
+bool dark_theme();
+std::uint64_t start_timer(unsigned milliseconds, std::function<void()> callback);
+void stop_timer(std::uint64_t token);
+void prepare_timers();
+} // namespace NinaUI::detail::platform

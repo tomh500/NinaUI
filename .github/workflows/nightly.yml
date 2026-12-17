@@ -1,0 +1,128 @@
+name: Nightly
+
+on:
+  schedule:
+    # 02:17 Asia/Shanghai, on the following calendar day.
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ninaui-nightly-main
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      stamp: ${{ steps.plan.outputs.stamp }}
+    steps:
+      - id: plan
+        name: Skip commits with a published nightly unless requested manually
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.prerelease and (.draft | not)) | .tag_name' > tags.txt
+            if grep -Eq "^nightly-[0-9]+-[0-9]+-[0-9]+-${GITHUB_SHA}$" tags.txt; then
+              echo "This main commit already has a nightly." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "stamp=$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      matrix:
+        include:
+          - runner: windows-2022
+            toolset: v143
+          - runner: windows-2025-vs2026
+            toolset: v145
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build MSVC x64 SDK
+        shell: pwsh
+        run: |
+          python scripts/package_msvc.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rename-Item -LiteralPath build/NinaUI-1.0.0-msvc-x64.zip -NewName 'NinaUI-nightly-${{ needs.plan.outputs.stamp }}-msvc-${{ matrix.toolset }}-x64.zip'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.toolset }}
+          path: build/NinaUI-nightly-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
+  ubuntu:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install GTK 4 development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config
+      - name: Archive tracked sources and build GTK 4 static libraries
+        env:
+          STEM: NinaUI-nightly-${{ needs.plan.outputs.stamp }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --prefix=NinaUI/ --output="dist/$STEM-source.zip" "$GITHUB_SHA"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNINA_BUILD_MODERN=ON \
+            -DNINA_BUILD_TESTS=OFF -DNINA_BUILD_EXAMPLES=OFF -DNINA_API_ONLY=OFF
+          cmake --build build --parallel 2
+          cmake --install build --prefix "$RUNNER_TEMP/NinaUI"
+          tar -czf "dist/$STEM-ubuntu-24.04-x64.tar.gz" -C "$RUNNER_TEMP" NinaUI
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nightly-ubuntu-source
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
+  publish:
+    needs: [plan, windows, ubuntu]
+    if: needs.plan.outputs.build == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nightly-*
+          merge-multiple: true
+          path: dist
+      - name: Create a distinct prerelease for this build
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAMP: ${{ needs.plan.outputs.stamp }}
+        run: |
+          set -euo pipefail
+          tag="nightly-${STAMP%%-*}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA"
+          sha256sum NinaUI-nightly-* > SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "NinaUI Nightly $STAMP" \
+            --notes "Automated build of main at $GITHUB_SHA. No tests were run. Use a stable release for production." \
+            NinaUI-nightly-* SHA256SUMS

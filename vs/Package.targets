@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <!-- 仅供预编译 SDK 打包使用，日常构建继续保留本机调试路径。 -->
+    <PropertyGroup>
+        <NinaSource>$([System.IO.Path]::GetFullPath('$(NinaRoot).'))</NinaSource>
+        <NinaObjects>$([System.IO.Path]::GetFullPath('$(IntDir).'))</NinaObjects>
+        <NinaTools>$([System.IO.Path]::GetFullPath('$(VCToolsInstallDir).'))</NinaTools>
+        <NinaSdk>$([System.IO.Path]::GetFullPath('$(WindowsSdkDir).'))</NinaSdk>
+    </PropertyGroup>
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <AdditionalOptions>/experimental:deterministic "/pathmap:$(NinaObjects)=." "/pathmap:$(NinaSource)=." "/pathmap:$(NinaTools)=.\MSVC" "/pathmap:$(NinaSdk)=.\WindowsSDK" %(AdditionalOptions)</AdditionalOptions>
+        </ClCompile>
+    </ItemDefinitionGroup>
+    <!-- pathmap 只作用于编译器。归档器还会另存输入文件名，故从对象目录按文件名重新归档。 -->
+    <Target Name="NinaPackageArchive" AfterTargets="Lib" Condition="'$(ConfigurationType)' == 'StaticLibrary'">
+        <Exec WorkingDirectory="$(NinaObjects)"
+              Command="&quot;$(VCToolsInstallDir)bin\Hostx64\x64\lib.exe&quot; /nologo /Brepro /machine:x64 /out:&quot;$(TargetPath)&quot; @(ClCompile->'&quot;%(Filename).obj&quot;', ' ')"/>
+    </Target>
+</Project>

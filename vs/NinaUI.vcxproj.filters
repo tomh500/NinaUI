@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup>
+        <Filter Include="Public"><UniqueIdentifier>{577C621F-42AC-40D2-BBEF-B6EF1566B3A3}</UniqueIdentifier></Filter>
+        <Filter Include="Windows"><UniqueIdentifier>{B8132AD6-E62D-44D7-A7EA-7BACD7D63A88}</UniqueIdentifier></Filter>
+    </ItemGroup>
+    <ItemGroup>
+        <ClInclude Include="..\include\NinaUI"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\NinaUI.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\native.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\compat\config.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\application.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\context.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\error.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\key.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\platform.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\session.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\types.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\graphics\canvas.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\graphics\path.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\controls.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\layout.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\menu.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\window.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\src\windows\backend.h"><Filter>Windows</Filter></ClInclude>
+        <ClInclude Include="..\src\windows\d2d.h"><Filter>Windows</Filter></ClInclude>
+        <ClInclude Include="..\src\windows\gdi.h"><Filter>Windows</Filter></ClInclude>
+        <ClInclude Include="..\src\windows\gdiplus.h"><Filter>Windows</Filter></ClInclude>
+        <ClInclude Include="..\src\windows\wic.h"><Filter>Windows</Filter></ClInclude>
+        <ClCompile Include="..\src\layout.cpp" />
+        <ClCompile Include="..\src\windows\button.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\controls.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\drag.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\drop.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\extras.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\graphics.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\key.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\menu.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\scroll.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\win32.cpp"><Filter>Windows</Filter></ClCompile>
+    </ItemGroup>
+</Project>

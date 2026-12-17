@@ -1,0 +1,444 @@
+#include "backend.h"
+
+#include <windows.h>
+#include <commctrl.h>
+#include <commdlg.h>
+
+#include <algorithm>
+#include <climits>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#ifdef _MSC_VER
+#pragma comment(lib, "user32.lib")
+#pragma comment(lib, "gdi32.lib")
+#pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "advapi32.lib")
+// 随静态后端带入绘图和图像解码依赖，避免应用项目逐项填写 SDK 库。
+#pragma comment(lib, "msimg32.lib")
+#pragma comment(lib, "gdiplus.lib")
+#pragma comment(lib, "d2d1.lib")
+#pragma comment(lib, "dwrite.lib")
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
+#ifdef NINA_WINDOWS_VISUAL_STYLES
+// InitCommonControlsEx 只注册控件类。把依赖写入引用 init 的程序清单，
+// 让系统在创建首个窗口之前选择支持视觉主题的 Common Controls v6。
+#pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' " \
+                        "version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+#endif
+#endif
+
+namespace NinaUI::detail::platform {
+
+// Win32 的宽字符接口使用 UTF-16。先查询所需长度再分配，避免把 UTF-8 字节数当作字符数。
+// W 系列接口以零结尾；若调用者传入内嵌零，必须拒绝以免静默截断标题或文件路径。
+std::wstring wide(const std::string& text) {
+    if (text.empty()) {
+        return {};
+    }
+    if (text.size() > INT_MAX || text.find('\0') != std::string::npos) {
+        throw UIError(Error::invalid_argument, "UTF-8");
+    }
+    const int bytes = static_cast<int>(text.size());
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes, nullptr, 0);
+    if (!count) {
+        throw UIError(Error::invalid_argument, "MultiByteToWideChar");
+    }
+    std::wstring result(count, L'\0');
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes, result.data(), count)) {
+        throw UIError(Error::native_failure, "MultiByteToWideChar");
+    }
+    return result;
+}
+
+std::string utf8(const std::wstring& text) {
+    if (text.empty()) {
+        return {};
+    }
+    if (text.size() > INT_MAX) {
+        throw UIError(Error::invalid_argument, "UTF-16");
+    }
+    const int count = static_cast<int>(text.size());
+    const int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), count,
+                                         nullptr, 0, nullptr, nullptr);
+    if (!bytes) {
+        throw UIError(Error::invalid_argument, "WideCharToMultiByte");
+    }
+    std::string result(bytes, '\0');
+    if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), count, result.data(), bytes,
+                             nullptr, nullptr)) {
+        throw UIError(Error::native_failure, "WideCharToMultiByte");
+    }
+    return result;
+}
+
+HWND hwnd(const Node& node) {
+    return static_cast<HWND>(node.handle);
+}
+
+// 较早的 Windows 10 没有全部按显示器 DPI 接口。动态探测导出符号以免进程在加载阶段就失败。
+// 用线程级上下文，使嵌入已有宿主的应用在退出 NinaUI 后能恢复原来的缩放策略。
+unsigned window_dpi(HWND window) {
+    if (dpi_api.get_dpi) {
+        const UINT dpi = dpi_api.get_dpi(window);
+        if (dpi) {
+            return dpi;
+        }
+    }
+    HDC screen = GetDC(nullptr);
+    if (!screen) {
+        return 96;
+    }
+    const int dpi = GetDeviceCaps(screen, LOGPIXELSX);
+    ReleaseDC(nullptr, screen);
+    return dpi > 0 ? static_cast<unsigned>(dpi) : 96u;
+}
+
+int physical(int value, unsigned dpi) {
+    return MulDiv(value, static_cast<int>(dpi), 96);
+}
+
+int logical(int value, unsigned dpi) {
+    return MulDiv(value, 96, static_cast<int>(dpi));
+}
+
+} // namespace NinaUI::detail::platform
+
+
+namespace NinaUI::detail::platform {
+
+inline constexpr wchar_t kClassName[] = L"NinaUI.Window.1.0";
+
+// WM_PAINT 中取得的 DC 属于 BeginPaint，必须对应 EndPaint。即使用户绘制代码抛出异常，
+// 也要结束绘制并确认更新区域，避免消息循环反复收到同一无效区域。
+struct PaintScope {
+    HWND window;
+    PAINTSTRUCT info{};
+    HDC dc = BeginPaint(window, &info);
+
+    ~PaintScope() {
+        if (dc) {
+            EndPaint(window, &info);
+        }
+    }
+};
+
+void refresh_dpi(Node& window, const RECT& suggested) {
+    const auto native = hwnd(window);
+    if (!SetWindowPos(native, nullptr, suggested.left, suggested.top,
+                      suggested.right - suggested.left, suggested.bottom - suggested.top,
+                      SWP_NOZORDER | SWP_NOACTIVATE)) {
+        throw UIError(Error::native_failure, "WM_DPICHANGED");
+    }
+    const auto dpi = window_dpi(native);
+    for (const auto& entry : nodes) {
+        auto& child = *entry.second;
+        if (child.parent == window.token && !child.destroying && child.handle) {
+            apply_font(child, dpi);
+            position_control(child, child.bounds, dpi);
+        }
+    }
+}
+
+LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second) noexcept {
+    try {
+        // CreateWindowExW 返回之前就会递送 WM_NCCREATE。只在系统槽位保存稳定序号，
+        // 每次进入窗口过程再查注册表，避免用户回调关闭窗口后解引用旧的包装对象。
+        if (msg == WM_NCCREATE) {
+            auto* creation = reinterpret_cast<CREATESTRUCTW*>(second);
+            auto* current = static_cast<Node*>(creation->lpCreateParams);
+            SetLastError(ERROR_SUCCESS);
+            SetWindowLongPtrW(window, GWLP_USERDATA, static_cast<LONG_PTR>(current->token));
+            if (GetLastError() != ERROR_SUCCESS) {
+                return FALSE;
+            }
+            current->handle = window;
+        }
+        const auto token = static_cast<std::uint64_t>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        const auto current = find(token);
+        if (!current || hwnd(*current) != window) {
+            return DefWindowProcW(window, msg, first, second);
+        }
+        if (msg == WM_NCDESTROY) {
+            // 销毁也可从原生扩展接口发起。窗口最后一条消息是清除关联的可靠时机。
+            SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+            current->handle = nullptr;
+            current->drawing.reset();
+            if (!current->destroying) {
+                lost(token);
+            }
+            return DefWindowProcW(window, msg, first, second);
+        }
+        if (msg == WM_DROPFILES) {
+            receive_files(*current, first);
+            return 0;
+        }
+        if (current->destroying) {
+            return DefWindowProcW(window, msg, first, second);
+        }
+        switch (msg) {
+        case WM_CLOSE:
+            dispatch(token, Event::Close);
+            return 0;
+        case WM_MOUSEWHEEL:
+        case WM_VSCROLL:
+            if (current->scrollable && (msg == WM_MOUSEWHEEL || !second)) {
+                scroll_message(*current, msg, first);
+                return 0;
+            }
+            break;
+        case WM_SIZE: {
+            // 最小化时客户区会变为零。保留还原前的逻辑尺寸，防止下次布局以零为基准。
+            RECT client{};
+            if (first != SIZE_MINIMIZED && GetClientRect(window, &client)) {
+                const auto dpi = window_dpi(window);
+                current->bounds.size = {logical(client.right, dpi), logical(client.bottom, dpi)};
+                if (auto layout = current->layout) {
+                    layout(current->bounds.size);
+                }
+            }
+            return 0;
+        }
+        case WM_MOVE: {
+            RECT outer{};
+            if (!IsIconic(window) && GetWindowRect(window, &outer)) {
+                const auto dpi = window_dpi(window);
+                current->bounds.position = {logical(outer.left, dpi), logical(outer.top, dpi)};
+            }
+            return 0;
+        }
+        case WM_DPICHANGED:
+            refresh_dpi(*current, *reinterpret_cast<const RECT*>(second));
+            return 0;
+        case WM_COMMAND:
+        case WM_HSCROLL:
+            if (msg == WM_COMMAND && !second && HIWORD(first) == 0 && current->menu) {
+                menu_command(*current, LOWORD(first));
+                return 0;
+            }
+            if (second) {
+                route_control(token, reinterpret_cast<HWND>(second), msg, first);
+                return 0;
+            }
+            break;
+        case WM_PAINT:
+            if (current->paint) {
+                PaintScope paint{window};
+                if (!paint.dc) {
+                    throw UIError(Error::native_failure, "BeginPaint");
+                }
+                graphics::render(*current, paint.dc, window_dpi(window));
+                return 0;
+            }
+            break;
+        case WM_LBUTTONDOWN:
+            if (auto callback = current->mouse) {
+                const auto dpi = window_dpi(window);
+                callback({logical(static_cast<short>(LOWORD(second)), dpi),
+                          logical(static_cast<short>(HIWORD(second)), dpi)});
+                return 0;
+            }
+            break;
+        case WM_KEYDOWN:
+            if (current->logical_key || current->key) {
+                dispatch_key(*current, static_cast<unsigned>(first));
+                return 0;
+            }
+            break;
+        }
+    } catch (...) {
+        // C++ 异常不得越过系统回调 ABI。交由核心层在 run() 回到 C++ 时重新抛出。
+        capture_exception();
+        return 0;
+    }
+    return DefWindowProcW(window, msg, first, second);
+}
+
+void init() {
+    INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX), ICC_BAR_CLASSES | ICC_PROGRESS_CLASS};
+    if (!InitCommonControlsEx(&controls)) {
+        throw UIError(Error::native_failure, "InitCommonControlsEx");
+    }
+    WNDCLASSEXW spec{};
+    spec.cbSize = sizeof(spec);
+    spec.hInstance = GetModuleHandleW(nullptr);
+    spec.lpszClassName = kClassName;
+    spec.lpfnWndProc = window_proc;
+    spec.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    spec.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+    spec.style = CS_HREDRAW | CS_VREDRAW;
+    if (!RegisterClassExW(&spec)) {
+        throw UIError(Error::creation_failed, "RegisterClassExW");
+    }
+    if (dpi_api.set_thread) {
+        dpi_api.previous = dpi_api.set_thread(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if (!dpi_api.previous) {
+            dpi_api.previous = dpi_api.set_thread(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
+        }
+    }
+}
+
+void shutdown() {
+    release_auxiliary();
+    UnregisterClassW(kClassName, GetModuleHandleW(nullptr));
+    if (dpi_api.previous) {
+        dpi_api.set_thread(dpi_api.previous);
+        dpi_api.previous = nullptr;
+    }
+}
+
+// 只把普通 Tab 和 Shift+Tab 交给系统的对话框导航。它按窗口内的 WS_TABSTOP
+// 顺序移动焦点，跳过隐藏或禁用控件，并通过 WM_GETDLGCODE 尊重控件的按键请求。
+// 其他键继续走原来的消息路径，避免 Enter 和 Escape 被解释为确认或取消。
+bool navigate_tab(MSG& msg, bool control, bool alt) {
+    if (msg.message != WM_KEYDOWN || msg.wParam != VK_TAB || !msg.hwnd ||
+        msg.hwnd != GetFocus() || control || alt) {
+        return false;
+    }
+    const auto root = GetAncestor(msg.hwnd, GA_ROOT);
+    const auto token = static_cast<std::uint64_t>(GetWindowLongPtrW(root, GWLP_USERDATA));
+    const auto current = find(token);
+    // 消息队列可能还服务宿主程序的其他窗口，不能替它们处理按键。
+    if (!current || current->kind != Kind::Window || current->destroying || hwnd(*current) != root) {
+        return false;
+    }
+    // 无可用停靠点时，系统仍可能返回第一个已禁用的控件。此时将 Tab 留给窗口。
+    const auto first = GetNextDlgTabItem(root, nullptr, FALSE);
+    if (!first || !IsWindowVisible(first) || !IsWindowEnabled(first) ||
+        !(GetWindowLongPtrW(first, GWL_STYLE) & WS_TABSTOP)) {
+        return false;
+    }
+    return IsDialogMessageW(root, &msg) != FALSE;
+}
+
+void run() {
+    // GetMessageW 在没有消息时休眠。正常退出只改变核心状态，不把 WM_QUIT 留在宿主线程。
+    // 宿主显式投递的 WM_QUIT 仍按约定返回其退出码；-1 与正常退出要分别处理。
+    MSG msg{};
+    while (!quitting && (!waiting || notifications.empty())) {
+        const int status = GetMessageW(&msg, nullptr, 0, 0);
+        if (status == -1) {
+            throw UIError(Error::native_failure, "GetMessageW");
+        }
+        if (!status) {
+            exit_code = static_cast<int>(msg.wParam);
+            quitting = true;
+            break;
+        }
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_TAB &&
+            navigate_tab(msg, GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_MENU) < 0)) {
+            // IsDialogMessageW 已经分派过该按键，不能再次翻译成 WM_CHAR。
+            continue;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+}
+
+void redraw(Node& node) {
+    if (!InvalidateRect(hwnd(node), nullptr, TRUE)) {
+        throw UIError(Error::native_failure, "InvalidateRect");
+    }
+}
+
+void set_backend(Node& node, GraphicsBackend backend) {
+    graphics::select_backend(node, backend);
+    redraw(node);
+}
+
+void set_bounds(Node& node, Rect bounds) {
+    const auto window = hwnd(node);
+    const auto dpi = window_dpi(window);
+    if (node.kind != Kind::Window) {
+        position_control(node, bounds, dpi);
+        return;
+    }
+    // 对外约定客户区尺寸，系统则要求包含边框和标题栏的外部尺寸。
+    const auto style = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE));
+    const auto extended = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE));
+    RECT outer{0, 0, physical(bounds.size.width, dpi), physical(bounds.size.height, dpi)};
+    const BOOL has_menu = GetMenu(window) != nullptr;
+    const BOOL adjusted = dpi_api.adjust ? dpi_api.adjust(&outer, style, has_menu, extended, dpi)
+                                         : AdjustWindowRectEx(&outer, style, has_menu, extended);
+    if (!adjusted || !SetWindowPos(window, nullptr, physical(bounds.position.x, dpi),
+                                   physical(bounds.position.y, dpi), outer.right - outer.left,
+                                   outer.bottom - outer.top, SWP_NOACTIVATE | SWP_NOZORDER)) {
+        throw UIError(Error::native_failure, "set_bounds");
+    }
+    // AdjustWindowRectEx 只为一行菜单留空间。换行由系统根据实际字体、DPI 和
+    // 新宽度决定，在同步的 WM_SIZE 返回后测量差值，避免每次追加菜单都缩小客户区。
+    if (!has_menu || node.destroying || hwnd(node) != window || IsZoomed(window) || IsIconic(window)) {
+        return;
+    }
+    RECT client{};
+    if (!GetClientRect(window, &client) || !GetWindowRect(window, &outer)) {
+        throw UIError(Error::native_failure, "menu bounds");
+    }
+    const auto difference = physical(bounds.size.height, window_dpi(window)) - client.bottom;
+    if (difference > 0 && !SetWindowPos(window, nullptr, 0, 0, outer.right - outer.left,
+                                        outer.bottom - outer.top + difference,
+                                        SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER)) {
+        throw UIError(Error::native_failure, "menu height");
+    }
+}
+
+void set_visible(Node& node, bool visible) {
+    // ShowWindow 的返回值表示之前是否可见，不是调用成功与否。
+    ShowWindow(hwnd(node), visible ? SW_SHOW : SW_HIDE);
+}
+
+void set_enabled(Node& node, bool enabled) {
+    EnableWindow(hwnd(node), enabled);
+}
+
+void destroy(Node& node) {
+    if (node.handle && !DestroyWindow(hwnd(node))) {
+        throw UIError(Error::native_failure, "DestroyWindow");
+    }
+    node.handle = nullptr;
+    node.drawing.reset();
+    node.data.reset();
+}
+
+void create(Node& node, const std::string& text) {
+    if (node.kind != Kind::Window) {
+        create_control(node, text);
+        return;
+    }
+    DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    if (!node.resizable) {
+        style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+    }
+    // 首次创建时还不能查询此窗口所在显示器的 DPI。保持隐藏，等 HWND 有效后再调整尺寸。
+    const auto requested = node.bounds;
+    const auto title = wide(text);
+    HWND window = CreateWindowExW(0, kClassName, title.c_str(), style, requested.position.x,
+                                  requested.position.y, requested.size.width, requested.size.height,
+                                  nullptr, nullptr, GetModuleHandleW(nullptr), &node);
+    if (!window) {
+        throw UIError(Error::creation_failed, "CreateWindowExW");
+    }
+    node.handle = window;
+    try {
+        set_bounds(node, requested);
+        set_backend(node, node.backend);
+        if (!node.enabled) {
+            set_enabled(node, false);
+        }
+        if (node.visible) {
+            set_visible(node, true);
+        }
+    } catch (...) {
+        node.destroying = true;
+        destroy(node);
+        throw;
+    }
+}
+
+} // namespace NinaUI::detail::platform

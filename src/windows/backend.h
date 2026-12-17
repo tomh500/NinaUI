@@ -1,0 +1,51 @@
+#pragma once
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <NinaUI.h>
+#include <windows.h>
+#include <commctrl.h>
+#include <commdlg.h>
+#include <algorithm>
+#include <climits>
+
+namespace NinaUI::detail::platform {
+struct DpiApi {
+    HMODULE user = GetModuleHandleW(L"user32.dll");
+    decltype(&SetThreadDpiAwarenessContext) set_thread =
+        reinterpret_cast<decltype(set_thread)>(GetProcAddress(user, "SetThreadDpiAwarenessContext"));
+    decltype(&GetDpiForWindow) get_dpi =
+        reinterpret_cast<decltype(get_dpi)>(GetProcAddress(user, "GetDpiForWindow"));
+    decltype(&AdjustWindowRectExForDpi) adjust =
+        reinterpret_cast<decltype(adjust)>(GetProcAddress(user, "AdjustWindowRectExForDpi"));
+    decltype(&SystemParametersInfoForDpi) metrics =
+        reinterpret_cast<decltype(metrics)>(GetProcAddress(user, "SystemParametersInfoForDpi"));
+    DPI_AWARENESS_CONTEXT previous = nullptr;
+};
+
+inline thread_local DpiApi dpi_api;
+
+std::wstring wide(const std::string& text);
+std::string utf8(const std::wstring& text);
+HWND hwnd(const Node& node);
+unsigned window_dpi(HWND window);
+int physical(int value, unsigned dpi);
+int logical(int value, unsigned dpi);
+void apply_font(Node& node, unsigned dpi);
+void validate_control_bounds(const Node& child, Rect bounds, unsigned dpi);
+void position_control(Node& node, Rect bounds, unsigned dpi);
+void scroll_message(Node& window, UINT message, WPARAM first);
+void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first);
+void create_control(Node& node, const std::string& text);
+void receive_files(Node& node, WPARAM data);
+bool navigate_tab(MSG& message, bool control, bool alt);
+LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second);
+void release_auxiliary();
+} // namespace NinaUI::detail::platform
+
+namespace NinaUI::detail::graphics {
+std::wstring font_family(const FontOptions& font);
+void select_backend(Node& node, GraphicsBackend requested);
+void render(Node& node, HDC dc, unsigned dpi);
+} // namespace NinaUI::detail::graphics

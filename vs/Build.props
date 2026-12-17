@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <!-- 只构建仓库源码，防止系统级 vcpkg 集成将已安装的同名库混入链接。 -->
+        <VcpkgEnabled>false</VcpkgEnabled>
+        <NinaProjectReference>true</NinaProjectReference>
+    </PropertyGroup>
+    <Import Project="..\NinaUI.props" />
+    <PropertyGroup>
+        <OutDir>$(NinaBuildDir)bin\$(Configuration)\</OutDir>
+        <OutDir Condition="'$(ConfigurationType)' == 'StaticLibrary'">$(NinaLibraryDir)</OutDir>
+        <!-- 相对中间目录可避免静态库成员名暴露本机源码目录。 -->
+        <IntDir>..\build\vs\$(PlatformToolset)\$(Platform)\$(NinaLanguageStandard)\obj\$(Configuration)\$(MSBuildProjectName)\</IntDir>
+    </PropertyGroup>
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <DebugInformationFormat Condition="'$(ConfigurationType)' == 'StaticLibrary' and '$(Configuration)' == 'Debug'">OldStyle</DebugInformationFormat>
+            <DebugInformationFormat Condition="'$(Configuration)' != 'Debug'">None</DebugInformationFormat>
+            <WarningLevel>Level4</WarningLevel>
+            <ConformanceMode>true</ConformanceMode>
+            <ExceptionHandling>Sync</ExceptionHandling>
+            <MultiProcessorCompilation>true</MultiProcessorCompilation>
+            <PreprocessorDefinitions Condition="'$(Configuration)' != 'Debug'">NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <Optimization Condition="'$(Configuration)' != 'Debug'">MaxSpeed</Optimization>
+            <Optimization Condition="'$(Configuration)' == 'Debug'">Disabled</Optimization>
+            <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
+            <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
+            <RuntimeLibrary Condition="'$(Configuration)' == 'ReleaseMT'">MultiThreaded</RuntimeLibrary>
+        </ClCompile>
+        <!-- 桌面示例仍用跨平台 int main()，启动时无需额外的控制台窗口。 -->
+        <Link Condition="'$(ConfigurationType)' == 'Application'">
+            <GenerateDebugInformation Condition="'$(Configuration)' != 'Debug'">false</GenerateDebugInformation>
+            <SubSystem>Windows</SubSystem>
+            <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+        </Link>
+    </ItemDefinitionGroup>
+    <!-- 用静态库对应的公开头生成本地 SDK，包含目录和库目录共用一个前缀。 -->
+    <Target Name="NinaCopyHeaders" AfterTargets="Build" Condition="'$(ConfigurationType)' == 'StaticLibrary'">
+        <ItemGroup>
+            <NinaHeader Include="$(NinaRoot)include\**\*.h;$(NinaRoot)include\NinaUI"
+                        Condition="'$(MSBuildProjectName)' == 'NinaUI'" />
+            <NinaHeader Include="$(NinaRoot)addons\modern\include\NinaModern"
+                        Condition="'$(MSBuildProjectName)' == 'NinaModern'" />
+        </ItemGroup>
+        <Copy SourceFiles="@(NinaHeader)" SkipUnchangedFiles="true"
+              DestinationFiles="@(NinaHeader->'$(NinaBuildDir)include\%(RecursiveDir)%(Filename)%(Extension)')" />
+    </Target>
+</Project>

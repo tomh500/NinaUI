@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup Label="ProjectConfigurations">
+        <ProjectConfiguration Include="Debug|x64">
+            <Configuration>Debug</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="Release|x64">
+            <Configuration>Release</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="ReleaseMT|x64">
+            <Configuration>ReleaseMT</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+    </ItemGroup>
+    <PropertyGroup Label="Globals">
+        <ProjectGuid>{DCB6F124-9F2B-4BB5-B0FD-71CF2F344ED4}</ProjectGuid>
+        <Keyword>Win32Proj</Keyword>
+        <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+    <PropertyGroup Label="Configuration">
+        <ConfigurationType>StaticLibrary</ConfigurationType>
+        <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+        <UseDebugLibraries Condition="'$(Configuration)' != 'Debug'">false</UseDebugLibraries>
+        <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+        <CharacterSet>Unicode</CharacterSet>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+    <ImportGroup Label="PropertySheets">
+        <Import Project="Build.props" />
+    </ImportGroup>
+    <PropertyGroup Label="UserMacros" />
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <PreprocessorDefinitions>NINA_WINDOWS_VISUAL_STYLES=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+        </ClCompile>
+    </ItemDefinitionGroup>
+    <ItemGroup>
+        <ClCompile Include="..\src\layout.cpp" />
+        <ClCompile Include="..\src\windows\button.cpp" />
+        <ClCompile Include="..\src\windows\controls.cpp" />
+        <ClCompile Include="..\src\windows\drag.cpp" />
+        <ClCompile Include="..\src\windows\drop.cpp" />
+        <ClCompile Include="..\src\windows\extras.cpp" />
+        <ClCompile Include="..\src\windows\graphics.cpp" />
+        <ClCompile Include="..\src\windows\key.cpp" />
+        <ClCompile Include="..\src\windows\menu.cpp" />
+        <ClCompile Include="..\src\windows\scroll.cpp" />
+        <ClCompile Include="..\src\windows\win32.cpp" />
+        <ClInclude Include="..\include\NinaUI" />
+        <ClInclude Include="..\include\NinaUI.h" />
+        <ClInclude Include="..\include\nina\native.h" />
+        <ClInclude Include="..\include\nina\compat\config.h" />
+        <ClInclude Include="..\include\nina\core\application.h" />
+        <ClInclude Include="..\include\nina\core\context.h" />
+        <ClInclude Include="..\include\nina\core\error.h" />
+        <ClInclude Include="..\include\nina\core\key.h" />
+        <ClInclude Include="..\include\nina\core\platform.h" />
+        <ClInclude Include="..\include\nina\core\session.h" />
+        <ClInclude Include="..\include\nina\core\types.h" />
+        <ClInclude Include="..\include\nina\graphics\canvas.h" />
+        <ClInclude Include="..\include\nina\graphics\path.h" />
+        <ClInclude Include="..\include\nina\widgets\controls.h" />
+        <ClInclude Include="..\include\nina\widgets\layout.h" />
+        <ClInclude Include="..\include\nina\widgets\menu.h" />
+        <ClInclude Include="..\include\nina\widgets\window.h" />
+        <ClInclude Include="..\src\windows\backend.h" />
+        <ClInclude Include="..\src\windows\d2d.h" />
+        <ClInclude Include="..\src\windows\gdi.h" />
+        <ClInclude Include="..\src\windows\gdiplus.h" />
+        <ClInclude Include="..\src\windows\wic.h" />
+        <None Include="..\NinaUI.props" />
+        <None Include="..\README.rst" />
+        <None Include="..\docs\guide.zh-CN.rst" />
+    </ItemGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

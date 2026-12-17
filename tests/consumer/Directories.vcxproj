@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup Label="ProjectConfigurations">
+        <ProjectConfiguration Include="Debug|x64">
+            <Configuration>Debug</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="Release|x64">
+            <Configuration>Release</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="ReleaseMT|x64">
+            <Configuration>ReleaseMT</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+    </ItemGroup>
+    <PropertyGroup Label="Globals">
+        <ProjectGuid>{33A75271-F287-42D4-A157-9E597EE8C830}</ProjectGuid>
+        <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+        <VcpkgEnabled>false</VcpkgEnabled>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+    <PropertyGroup Label="Configuration">
+        <ConfigurationType>Application</ConfigurationType>
+        <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+        <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+        <UseDebugLibraries Condition="'$(Configuration)' != 'Debug'">false</UseDebugLibraries>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+    <!-- 独立应用默认只给出头文件和库目录。验证属性表时关闭应用侧路径和编译选项。 -->
+    <PropertyGroup>
+        <NinaLanguageStandard Condition="'$(NinaLanguageStandard)' == ''">stdcpp20</NinaLanguageStandard>
+        <SdkRoot Condition="'$(SdkRoot)' == ''">$(MSBuildThisFileDirectory)..\..\build\vs\$(PlatformToolset)\$(Platform)\$(NinaLanguageStandard)</SdkRoot>
+        <LibraryFolder Condition="'$(LibraryFolder)' == ''">$(SdkRoot)\lib\$(Configuration)</LibraryFolder>
+        <IncludePath Condition="'$(UseSheet)' != 'true'">$(SdkRoot)\include;$(IncludePath)</IncludePath>
+        <LibraryPath Condition="'$(UseSheet)' != 'true'">$(LibraryFolder);$(LibraryPath)</LibraryPath>
+        <OutDir>$(ProjectDir)build\$(PlatformToolset)\$(NinaLanguageStandard)\$(Configuration)\</OutDir>
+        <IntDir>$(OutDir)obj\</IntDir>
+    </PropertyGroup>
+    <ImportGroup Label="PropertySheets" Condition="'$(UseSheet)' == 'true'">
+        <Import Project="$(SdkRoot)\NinaUI.props" Condition="'$(UseModern)' != 'true'" />
+        <Import Project="$(SdkRoot)\NinaModern.props" Condition="'$(UseModern)' == 'true'" />
+    </ImportGroup>
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <AdditionalOptions Condition="'$(UseSheet)' != 'true' and '$(TestLegacyCodepage)' != 'true'">/utf-8 %(AdditionalOptions)</AdditionalOptions>
+            <PreprocessorDefinitions Condition="'$(TestLegacyCodepage)' != 'true'">TEST_UTF8;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <LanguageStandard Condition="'$(UseSheet)' != 'true'">$(NinaLanguageStandard)</LanguageStandard>
+            <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
+            <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
+            <RuntimeLibrary Condition="'$(Configuration)' == 'ReleaseMT'">MultiThreaded</RuntimeLibrary>
+            <PreprocessorDefinitions Condition="'$(UseModern)' == 'true'">USE_MODERN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions Condition="'$(ManualLink)' == 'true'">NINA_NO_AUTOLINK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+        </ClCompile>
+        <Link>
+            <SubSystem>Console</SubSystem>
+            <AdditionalDependencies Condition="'$(ManualLink)' == 'true'">NinaUI.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies Condition="'$(ManualLink)' == 'true' and '$(UseModern)' == 'true'">NinaModern.lib;%(AdditionalDependencies)</AdditionalDependencies>
+        </Link>
+    </ItemDefinitionGroup>
+    <ItemGroup>
+        <ClCompile Include="main.cpp" />
+    </ItemGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

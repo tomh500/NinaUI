@@ -1,0 +1,28 @@
+﻿#pragma once
+
+#include <NinaUI>
+
+// 只使用核心库的程序无需安装或链接此附加组件。
+#if defined(_WIN32) && defined(_MSC_VER) && !defined(NINA_NO_AUTOLINK)
+#pragma comment(lib, "NinaModern.lib")
+#endif
+
+namespace NinaUI::modern {
+/// @brief 按钮的配色角色。使用现有原生按钮，只替换其绘制函数。
+enum class Style { Standard, Accent };
+
+/// @brief 可覆盖背景、强调色和动效。surface 应匹配父窗口在按钮周围的纯色背景。
+struct Theme {
+    Color surface{255, 255, 255};
+    Color accent{0, 95, 184};
+    Color foreground{28, 31, 37};
+    Color on_accent{255, 255, 255};
+    int radius = 5;
+    bool motion = true;
+};
+
+/// @brief 将现代外观应用到现有按钮，保留其位置、点击、拖动及键盘行为。
+/// @note 再次调用会替换已有画笔。button.on_paint({}) 可恢复系统外观。
+Button& apply(Button& button, Style style = Style::Accent, const Theme& theme = {},
+              GraphicsBackend backend = GraphicsBackend::Auto);
+} // namespace NinaUI::modern

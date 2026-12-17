@@ -1,0 +1,249 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 21,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "NINA_BUILD_TESTS": "ON",
+                "NINA_BUILD_EXAMPLES": "ON"
+            }
+        },
+        {
+            "name": "windows",
+            "hidden": true,
+            "inherits": "base",
+            "architecture": { "value": "x64", "strategy": "external" },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "ubuntu",
+            "hidden": true,
+            "inherits": "base",
+            "generator": "Unix Makefiles",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "windows-cpp17-debug",
+            "inherits": "windows",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "17",
+                "CMAKE_CONFIGURATION_TYPES": "Debug",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "windows-cpp17-release",
+            "inherits": "windows",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "17",
+                "CMAKE_CONFIGURATION_TYPES": "Release",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "windows-cpp20-debug",
+            "inherits": "windows",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "20",
+                "CMAKE_CONFIGURATION_TYPES": "Debug",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "windows-cpp20-release",
+            "inherits": "windows",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "20",
+                "CMAKE_CONFIGURATION_TYPES": "Release",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "ubuntu-cpp17-debug",
+            "inherits": "ubuntu",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "17",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "ubuntu-cpp17-release",
+            "inherits": "ubuntu",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "17",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "ubuntu-cpp20-debug",
+            "inherits": "ubuntu",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "20",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "ubuntu-cpp20-release",
+            "inherits": "ubuntu",
+            "cacheVariables": {
+                "NINA_CXX_STANDARD": "20",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "windows-cpp17-debug",
+            "configurePreset": "windows-cpp17-debug",
+            "configuration": "Debug",
+            "jobs": 4
+        },
+        {
+            "name": "windows-cpp17-release",
+            "configurePreset": "windows-cpp17-release",
+            "configuration": "Release",
+            "jobs": 4
+        },
+        {
+            "name": "windows-cpp20-debug",
+            "configurePreset": "windows-cpp20-debug",
+            "configuration": "Debug",
+            "jobs": 4
+        },
+        {
+            "name": "windows-cpp20-release",
+            "configurePreset": "windows-cpp20-release",
+            "configuration": "Release",
+            "jobs": 4
+        },
+        {
+            "name": "ubuntu-cpp17-debug",
+            "configurePreset": "ubuntu-cpp17-debug",
+            "configuration": "Debug",
+            "jobs": 4
+        },
+        {
+            "name": "ubuntu-cpp17-release",
+            "configurePreset": "ubuntu-cpp17-release",
+            "configuration": "Release",
+            "jobs": 4
+        },
+        {
+            "name": "ubuntu-cpp20-debug",
+            "configurePreset": "ubuntu-cpp20-debug",
+            "configuration": "Debug",
+            "jobs": 4
+        },
+        {
+            "name": "ubuntu-cpp20-release",
+            "configurePreset": "ubuntu-cpp20-release",
+            "configuration": "Release",
+            "jobs": 4
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "windows-cpp17-debug",
+            "configurePreset": "windows-cpp17-debug",
+            "configuration": "Debug",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "windows-cpp17-release",
+            "configurePreset": "windows-cpp17-release",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "windows-cpp20-debug",
+            "configurePreset": "windows-cpp20-debug",
+            "configuration": "Debug",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "windows-cpp20-release",
+            "configurePreset": "windows-cpp20-release",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "ubuntu-cpp17-debug",
+            "configurePreset": "ubuntu-cpp17-debug",
+            "configuration": "Debug",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "ubuntu-cpp17-release",
+            "configurePreset": "ubuntu-cpp17-release",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "ubuntu-cpp20-debug",
+            "configurePreset": "ubuntu-cpp20-debug",
+            "configuration": "Debug",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "ubuntu-cpp20-release",
+            "configurePreset": "ubuntu-cpp20-release",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        }
+    ]
+}

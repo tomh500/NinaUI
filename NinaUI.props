@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <!-- 外部项目可以直接在属性管理器中导入本表。按工具集、标准和配置匹配静态库。 -->
+    <PropertyGroup>
+        <NinaRoot>$(MSBuildThisFileDirectory)</NinaRoot>
+        <NinaLanguageStandard Condition="'$(NinaLanguageStandard)' == ''">stdcpp20</NinaLanguageStandard>
+        <NinaBuildDir>$(NinaRoot)build\vs\$(PlatformToolset)\$(Platform)\$(NinaLanguageStandard)\</NinaBuildDir>
+        <NinaLibraryConfiguration Condition="'$(NinaLibraryConfiguration)' == ''">$(Configuration)</NinaLibraryConfiguration>
+        <NinaLibraryDir>$(NinaBuildDir)lib\$(NinaLibraryConfiguration)\</NinaLibraryDir>
+        <!-- 预编译 SDK 与源码共用属性表。按应用所用的工具集、语言标准及配置查找库。 -->
+        <NinaLibraryDir Condition="Exists('$(NinaRoot)lib\$(Platform)')">$(NinaRoot)lib\$(Platform)\$(PlatformToolset)\$(NinaLanguageStandard)\$(NinaLibraryConfiguration)\</NinaLibraryDir>
+    </PropertyGroup>
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <PreprocessorDefinitions>NINA_NO_AUTOLINK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <AdditionalIncludeDirectories>$(NinaRoot)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+            <AdditionalOptions>/utf-8 /Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+            <LanguageStandard>$(NinaLanguageStandard)</LanguageStandard>
+        </ClCompile>
+        <Link>
+            <!-- 解决方案内的示例通过项目引用自动链接。外部项目按完整路径选用同一份库。 -->
+            <AdditionalDependencies Condition="'$(NinaProjectReference)' != 'true'">$(NinaLibraryDir)NinaUI.lib;%(AdditionalDependencies)</AdditionalDependencies>
+        </Link>
+    </ItemDefinitionGroup>
+</Project>
