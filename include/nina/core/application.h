@@ -6,24 +6,45 @@ namespace NinaUI::detail {
 
 // 一次只保留一个待绘请求。计时器仅捕获序号，移动包装对象不会改变绘图目标。
 inline void cancel_frame(Node& node) {
+    ++node.frame_revision;
+    if (node.display_frame) {
+        platform::cancel_display_frame(node);
+    }
     if (node.frame_timer) {
         platform::stop_timer(std::exchange(node.frame_timer, 0));
     }
 }
 
-inline void schedule_frame(Node& node) {
-    if (node.frame_timer || shutting_down) {
+inline void schedule_frame(Node& node, FrameClock clock) {
+    if (shutting_down || (clock == FrameClock::Display ? node.display_frame : node.frame_timer)) {
+        return;
+    }
+    cancel_frame(node);
+    if (clock == FrameClock::Display) {
+        platform::request_display_frame(node);
         return;
     }
     node.frame_timer = platform::start_timer(16, [token = node.token] {
         auto target = find(token);
         if (target) {
             cancel_frame(*target);
-            if (!target->destroying && (target->paint || target->button_paint)) {
+            if (!target->destroying && (target->paint || target->button_paint || target->control_paint)) {
                 platform::redraw(*target);
             }
         }
     });
+}
+
+// 回调里可能替换画笔、取消动画或销毁目标。旧回调的请求不能覆盖新状态。
+inline void finish_frame(Node& node, std::uint64_t revision, bool requested, FrameClock clock) {
+    if (node.destroying || revision != node.frame_revision) {
+        return;
+    }
+    if (requested) {
+        schedule_frame(node, clock);
+    } else {
+        cancel_frame(node);
+    }
 }
 
 inline void paint(Node& node, Painter& painter) {
@@ -31,11 +52,10 @@ inline void paint(Node& node, Painter& painter) {
     auto callback = node.paint;
     if (callback && !node.destroying) {
         Canvas canvas(painter);
+        const auto revision = node.frame_revision;
         callback(canvas);
         canvas.finish();
-        if (canvas.next_frame_ && !node.destroying && node.paint) {
-            schedule_frame(node);
-        }
+        finish_frame(node, revision, canvas.next_frame_, canvas.clock_);
     }
 }
 
@@ -43,12 +63,11 @@ inline void paint_button(Node& node, Painter& painter, ButtonPaint state) {
     auto callback = node.button_paint;
     if (callback && !node.destroying) {
         Canvas canvas(painter);
+        const auto revision = node.frame_revision;
         state.backend = node.backend;
         callback(canvas, state);
         canvas.finish();
-        if (canvas.next_frame_ && !node.destroying && node.button_paint) {
-            schedule_frame(node);
-        }
+        finish_frame(node, revision, canvas.next_frame_, canvas.clock_);
     }
 }
 

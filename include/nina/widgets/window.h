@@ -156,7 +156,9 @@ public:
 
     /// @brief 设置重绘回调。画布只在本次调用期间有效，传空函数注销。
     Window& on_paint(std::function<void(Canvas&)> callback) {
-        record()->paint = detail::keep_callback(std::move(callback));
+        auto node = record();
+        node->paint = detail::keep_callback(std::move(callback));
+        detail::cancel_frame(*node);
         redraw();
         return *this;
     }
@@ -333,6 +335,11 @@ inline void set_backend(Window& window, GraphicsBackend backend) {
 /// @brief 请求系统重绘窗口客户区。
 inline void redraw(Window& window) {
     window.redraw();
+}
+
+/// @brief 取消此窗口待调度的动画帧。已进入系统的重绘仍可到达。
+inline void cancel_frame(Window& window) {
+    detail::cancel_frame(*detail::Access::node(window));
 }
 
 /// @brief 请求重绘客户区逻辑矩形，平台可扩大重绘范围。

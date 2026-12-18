@@ -43,6 +43,8 @@ void set_opacity(Node&, double) { unavailable(); }
 bool dark_theme() { unavailable(); }
 std::uint64_t start_timer(unsigned, std::function<void()>) { unavailable(); }
 void stop_timer(std::uint64_t) { unavailable(); }
+void request_display_frame(Node&) { unavailable(); }
+void cancel_display_frame(Node&) noexcept {}
 std::size_t append_menu(Node&, std::optional<std::size_t>, const std::string&) { unavailable(); }
 void append_menu_item(Node&, std::size_t, std::size_t, const std::string&) { unavailable(); }
 void enable_menu_item(Node&, std::size_t, bool) { unavailable(); }

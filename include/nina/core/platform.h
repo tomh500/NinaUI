@@ -37,5 +37,7 @@ void set_opacity(Node& node, double opacity);
 bool dark_theme();
 std::uint64_t start_timer(unsigned milliseconds, std::function<void()> callback);
 void stop_timer(std::uint64_t token);
+void request_display_frame(Node& node);
+void cancel_display_frame(Node& node) noexcept;
 void prepare_timers();
 } // namespace NinaUI::detail::platform

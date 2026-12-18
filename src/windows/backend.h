@@ -45,6 +45,7 @@ void receive_files(Node& node, WPARAM data);
 bool navigate_tab(MSG& message, bool control, bool alt);
 LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second);
 void release_auxiliary();
+void prepare_frames();
 } // namespace NinaUI::detail::platform
 
 namespace NinaUI::detail::graphics {

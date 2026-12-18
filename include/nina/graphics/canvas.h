@@ -2,6 +2,7 @@
 
 #include "path.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <utility>
@@ -105,9 +106,20 @@ public:
     }
 
     /// @brief 请求下一帧。仅在需要继续动画时调用，同一帧内的请求会合并。
-    /// @note 通过 UI 线程的系统计时器调度，刷新时间取决于系统负载。
-    void request_frame() noexcept {
+    /// @note 同一回调内最后一次选择的时钟生效，系统可合并重绘。
+    void request_frame(FrameClock clock = FrameClock::Timer) noexcept {
         next_frame_ = true;
+        clock_ = clock;
+    }
+
+    /// @brief 取消本次绘制中的下一帧请求。
+    void cancel_frame() noexcept {
+        next_frame_ = false;
+    }
+
+    /// @brief 本次绘制开始时的单调时间戳，不表示合成器呈现时间。
+    std::chrono::steady_clock::time_point frame_time() const noexcept {
+        return time_;
     }
 
     /// @brief 设置后续轮廓线宽，以逻辑像素为单位。
@@ -286,6 +298,8 @@ private:
     std::vector<Style> states_;
     detail::Painter& painter_;
     bool next_frame_ = false;
+    FrameClock clock_ = FrameClock::Timer;
+    const std::chrono::steady_clock::time_point time_ = std::chrono::steady_clock::now();
     float width_ = 1;
     FontOptions font_;
 };
@@ -323,8 +337,18 @@ inline void fill_path(Canvas& canvas, const Path& path, const LinearGradient& gr
 }
 
 /// @brief 请求下一帧重绘。同一帧内的多次请求会合并。
-inline void request_frame(Canvas& canvas) noexcept {
-    canvas.request_frame();
+inline void request_frame(Canvas& canvas, FrameClock clock = FrameClock::Timer) noexcept {
+    canvas.request_frame(clock);
+}
+
+/// @brief 读取本次绘制的单调时间戳。
+inline std::chrono::steady_clock::time_point frame_time(const Canvas& canvas) noexcept {
+    return canvas.frame_time();
+}
+
+/// @brief 撤回当前画布中的重绘请求。
+inline void cancel_frame(Canvas& canvas) noexcept {
+    canvas.cancel_frame();
 }
 
 /// @brief 设置后续轮廓的线宽，单位为逻辑像素，必须为有限正数。

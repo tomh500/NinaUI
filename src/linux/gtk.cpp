@@ -68,6 +68,33 @@ void redraw(Node& node, Rect) {
     redraw(node);
 }
 
+void request_display_frame(Node& node) {
+    // GTK 在下一次更新阶段调用一次。返回 REMOVE 后不再持续占用显示时钟。
+    node.display_frame = gtk_widget_add_tick_callback(GTK_WIDGET(node.handle),
+        [](GtkWidget*, GdkFrameClock*, gpointer data) noexcept -> gboolean {
+            try {
+                auto target = find(token_from(data));
+                if (target && !target->destroying && target->display_frame) {
+                    target->display_frame = 0;
+                    redraw(*target);
+                }
+            } catch (...) {
+                capture_exception();
+            }
+            return G_SOURCE_REMOVE;
+        }, token_data(node), nullptr);
+    if (!node.display_frame) {
+        throw UIError(Error::creation_failed, "gtk_widget_add_tick_callback");
+    }
+}
+
+void cancel_display_frame(Node& node) noexcept {
+    const auto id = std::exchange(node.display_frame, 0);
+    if (node.handle && id) {
+        gtk_widget_remove_tick_callback(GTK_WIDGET(node.handle), static_cast<guint>(id));
+    }
+}
+
 void set_backend(Node& node, GraphicsBackend backend) {
     if (!supports(backend)) {
         throw UIError(Error::unsupported, "backend");
@@ -275,6 +302,10 @@ gboolean key_pressed(GtkEventControllerKey*, guint key, guint, GdkModifierType, 
 }
 
 void forgotten(gpointer data, GObject*) noexcept {
+    // 弱引用通知到达时 widget 已在终结，不能再请求移除其 tick 回调。
+    if (auto node = find(token_from(data))) {
+        node->display_frame = 0;
+    }
     lost(token_from(data));
 }
 

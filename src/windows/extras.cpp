@@ -199,6 +199,7 @@ bool dark_theme() {
 }
 
 void prepare_timers() {
+    prepare_frames();
     (void)timers.size();
 }
 

@@ -114,6 +114,9 @@ int logical(int value, unsigned dpi) {
 namespace NinaUI::detail::platform {
 
 inline constexpr wchar_t kClassName[] = L"NinaUI.Window.1.0";
+namespace {
+thread_local std::unordered_map<HMONITOR, std::chrono::nanoseconds> display_periods;
+}
 
 // WM_PAINT 中取得的 DC 属于 BeginPaint，必须对应 EndPaint。即使用户绘制代码抛出异常，
 // 也要结束绘制并确认更新区域，避免消息循环反复收到同一无效区域。
@@ -183,6 +186,9 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
             return DefWindowProcW(window, msg, first, second);
         }
         switch (msg) {
+        case WM_DISPLAYCHANGE:
+            display_periods.clear();
+            break;
         case WM_CTLCOLOREDIT:
         case WM_CTLCOLORSTATIC:
         case WM_CTLCOLORBTN:
@@ -302,7 +308,113 @@ void init() {
     }
 }
 
+namespace {
+using Clock = std::chrono::steady_clock;
+thread_local HANDLE frame_alarm = nullptr;
+thread_local std::unordered_map<std::uint64_t, Clock::time_point> deadlines;
+
+// 共用一个单次闹钟。相同刷新率使用相同时间网格，避免各个动画积累各自的绘制耗时。
+void wait_for_work(Clock::time_point next) {
+    DWORD count = 0;
+    if (next != (Clock::time_point::max)()) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::nanoseconds>(next - Clock::now());
+        if (remaining.count() <= 0) {
+            return;
+        }
+        LARGE_INTEGER due{};
+        due.QuadPart = -(remaining.count() + 99) / 100;
+        if (!SetWaitableTimer(frame_alarm, &due, 0, nullptr, nullptr, FALSE)) {
+            throw UIError(Error::native_failure, "SetWaitableTimer");
+        }
+        count = 1;
+    }
+    // 同时等待输入和帧截止时间。收到输入后重新计算，以便立即响应取消和跨屏操作。
+    const auto result = MsgWaitForMultipleObjectsEx(count, count ? &frame_alarm : nullptr,
+                                                    INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    if (result == WAIT_FAILED) {
+        throw UIError(Error::native_failure, "MsgWaitForMultipleObjectsEx");
+    }
+}
+
+Clock::time_point dispatch_frames() {
+    auto next = (Clock::time_point::max)();
+    if (deadlines.empty()) {
+        return next;
+    }
+    const auto now = Clock::now();
+    for (auto it = deadlines.begin(); it != deadlines.end();) {
+        if (it->second > now) {
+            next = (std::min)(next, it->second);
+            ++it;
+            continue;
+        }
+        auto node = find(it->first);
+        it = deadlines.erase(it);
+        if (node && !node->destroying) {
+            node->display_frame = 0;
+            redraw(*node);
+        }
+    }
+    return next;
+}
+} // namespace
+
+void prepare_frames() {
+    (void)deadlines.size();
+    (void)display_periods.size();
+}
+
+static std::chrono::nanoseconds display_period(HWND window) {
+    const auto screen = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    if (const auto found = display_periods.find(screen); found != display_periods.end()) {
+        return found->second;
+    }
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    if (!GetMonitorInfoW(screen, &monitor) ||
+        !EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) ||
+        mode.dmDisplayFrequency <= 1 || mode.dmDisplayFrequency > 1000000) {
+        throw UIError(Error::unsupported, "display refresh rate");
+    }
+    const auto interval = std::chrono::nanoseconds(1000000000LL / mode.dmDisplayFrequency);
+    display_periods.emplace(screen, interval);
+    return interval;
+}
+
+void request_display_frame(Node& node) {
+    const auto interval = display_period(hwnd(node));
+    if (!frame_alarm) {
+        const auto access = TIMER_MODIFY_STATE | SYNCHRONIZE;
+        frame_alarm = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, access);
+        if (!frame_alarm && GetLastError() == ERROR_INVALID_PARAMETER) {
+            // 早期 Windows 10 只能使用普通精度的可等待计时器。
+            frame_alarm = CreateWaitableTimerExW(nullptr, nullptr, 0, access);
+        }
+        if (!frame_alarm) {
+            throw UIError(Error::creation_failed, "CreateWaitableTimerExW");
+        }
+    }
+    const auto now = Clock::now();
+    deadlines[node.token] = now + interval - now.time_since_epoch() % interval;
+    node.display_frame = node.token;
+}
+
+void cancel_display_frame(Node& node) noexcept {
+    deadlines.erase(node.token);
+    node.display_frame = 0;
+    if (deadlines.empty() && frame_alarm) {
+        CancelWaitableTimer(frame_alarm);
+    }
+}
+
 void shutdown() {
+    deadlines.clear();
+    display_periods.clear();
+    if (frame_alarm) {
+        CloseHandle(std::exchange(frame_alarm, nullptr));
+    }
     release_auxiliary();
     UnregisterClassW(kClassName, GetModuleHandleW(nullptr));
     if (dpi_api.previous) {
@@ -336,15 +448,19 @@ bool navigate_tab(MSG& msg, bool control, bool alt) {
 }
 
 void run() {
-    // GetMessageW 在没有消息时休眠。正常退出只改变核心状态，不把 WM_QUIT 留在宿主线程。
-    // 宿主显式投递的 WM_QUIT 仍按约定返回其退出码；-1 与正常退出要分别处理。
+    // 正常退出只改变核心状态。宿主显式投递的 WM_QUIT 仍按约定返回其退出码。
     MSG msg{};
     while (!quitting && (!waiting || notifications.empty())) {
-        const int status = GetMessageW(&msg, nullptr, 0, 0);
-        if (status == -1) {
-            throw UIError(Error::native_failure, "GetMessageW");
+        dispatch_frames();
+        if (!PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            // PeekMessageW 也会处理同步消息，期间可能登记动画或请求退出。
+            if (!quitting && (!waiting || notifications.empty())) {
+                const auto next = dispatch_frames();
+                wait_for_work(next);
+            }
+            continue;
         }
-        if (!status) {
+        if (msg.message == WM_QUIT) {
             exit_code = static_cast<int>(msg.wParam);
             quitting = true;
             break;

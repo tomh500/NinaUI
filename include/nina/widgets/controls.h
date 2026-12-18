@@ -359,9 +359,7 @@ public:
             node->button_paint.swap(next);
             throw;
         }
-        if (!node->button_paint) {
-            detail::cancel_frame(*node);
-        }
+        detail::cancel_frame(*node);
         return *this;
     }
 
@@ -771,5 +769,10 @@ inline void on_paint(Widget& widget, std::function<void(Canvas&, const ControlPa
 /// @brief 请求系统重绘此按钮。
 inline void redraw(Button& button) {
     button.redraw();
+}
+
+/// @brief 取消此控件待调度的动画帧。已进入系统的重绘仍可到达。
+inline void cancel_frame(Widget& widget) {
+    detail::cancel_frame(*detail::Access::node(widget));
 }
 } // namespace NinaUI

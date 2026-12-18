@@ -625,6 +625,12 @@ GTK 下拉框会额外显示一个空白占位行。设置 ``text(value)`` 会�
 * 应用数据变化时调用 ``count.redraw()``。做动画时在绘制函数里按时间计算进度，
   只有尚未结束时才调用 ``canvas.request_frame()``。同一控件的重复请求会合并，
   实际帧间隔取决于系统负载。不要把画布或 ``state`` 的引用存到下一帧。
+  ``canvas.frame_time()`` 返回本次绘制开始的 ``std::chrono::steady_clock`` 时间点。
+  默认使用 16 毫秒计时器。选用 ``canvas.request_frame(ui::FrameClock::Display)`` 时，
+  GTK 使用帧时钟，Win32 在 NinaUI 消息循环中按当前显示器标称刷新率唤醒，
+  不保证垂直同步或实际呈现间隔。Modern 按钮可设置 ``theme.frame_clock``。
+  ``canvas.cancel_frame()`` 撤回本次请求，``ui::cancel_frame(count)`` 取消待调度的帧，
+  已提交的系统重绘仍可能执行。结束过渡时停止请求即可。
 * 用 ``count.on_paint({})`` 恢复原生外观，已注册的点击事件仍然有效。
   若只需要现代按钮和过渡动画，可以直接使用下文的 Modern 组件。
 * ``draggable(true)`` 当前支持 ``Button`` 和 ``Label`` 在父窗口内移动。

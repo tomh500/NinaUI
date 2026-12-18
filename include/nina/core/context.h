@@ -64,6 +64,8 @@ struct Node {
     std::function<void(const std::vector<std::string>&)> file_drop;
     std::shared_ptr<MenuState> menu;
     std::uint64_t frame_timer = 0;
+    std::uint64_t display_frame = 0;
+    std::uint64_t frame_revision = 0;
     bool hovered = false;
     Rect bounds{};
     // 单独保留调用方指定的高度，防止将上次伸缩布局的结果当成下一次测量的输入。

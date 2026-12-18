@@ -27,8 +27,8 @@ struct Transition {
         return mix(start, target, 1 - remaining * remaining * remaining);
     }
 
-    Color update(Canvas& canvas, Color color, bool motion) {
-        const auto now = Clock::now();
+    Color update(Canvas& canvas, Color color, bool motion, FrameClock clock) {
+        const auto now = canvas.frame_time();
         if (!ready || !motion) {
             ready = true;
             start = target = color;
@@ -45,7 +45,7 @@ struct Transition {
         }
         if (progress < 1 && (start.red != target.red || start.green != target.green ||
                              start.blue != target.blue || start.alpha != target.alpha)) {
-            canvas.request_frame();
+            canvas.request_frame(clock);
         }
         return sample(progress);
     }
@@ -74,7 +74,7 @@ Button& apply(Button& button, Style style, const Theme& theme, GraphicsBackend b
         } else if (state.hovered) {
             target = accent ? mix(face, theme.on_accent, 0.10f) : mix(face, theme.accent, 0.07f);
         }
-        auto background = transition.update(canvas, target, theme.motion && state.enabled);
+        auto background = transition.update(canvas, target, theme.motion && state.enabled, theme.frame_clock);
         canvas.fill_rect(bounds, theme.surface);
         if (size.width < 12 || size.height < 12) {
             canvas.fill_rect(bounds, background);

@@ -8,8 +8,10 @@ namespace NinaUI::detail {
 void paint_control(Node& node, Painter& painter, const ControlPaint& state) {
     if (auto callback = node.control_paint) {
         Canvas canvas(painter);
+        const auto revision = node.frame_revision;
         callback(canvas, state);
         canvas.finish();
+        finish_frame(node, revision, canvas.next_frame_, canvas.clock_);
     }
 }
 } // namespace NinaUI::detail
@@ -148,6 +150,7 @@ void set_control_paint(Node& node, std::function<void(Canvas&, const ControlPain
         throw UIError(Error::unsupported, "control_paint");
     }
     node.control_paint = std::move(callback);
+    cancel_frame(node);
     node.hovered = false;
     redraw(node);
 }

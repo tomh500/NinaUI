@@ -47,6 +47,9 @@ inline constexpr Color transparent{0, 0, 0, 0};  ///< 全透明。
 /// @brief 可选绘制引擎。Auto 只在创建或切换时解析。
 enum class GraphicsBackend { Auto, GDI, GDIPlus, Direct2D, Cairo };
 
+/// @brief 帧调度方式。Timer 使用 16 毫秒计时器，Display 按显示器节奏请求重绘。
+enum class FrameClock { Timer, Display };
+
 /// @brief 原生按钮在本次绘制时的状态。bounds 使用按钮局部逻辑坐标，原点恒为 (0, 0)。
 struct ButtonPaint {
     Rect bounds;

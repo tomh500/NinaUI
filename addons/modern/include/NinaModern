@@ -19,6 +19,8 @@ struct Theme {
     Color on_accent{255, 255, 255};
     int radius = 5;
     bool motion = true;
+    /// @brief 过渡期间使用的帧调度方式。
+    FrameClock frame_clock = FrameClock::Timer;
 };
 
 /// @brief 将现代外观应用到现有按钮，保留其位置、点击、拖动及键盘行为。
