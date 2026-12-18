@@ -195,7 +195,8 @@ struct LayoutEngine {
 
     void apply(Node& parent) {
         // 高度与最新一批控件矩形一起提交。原生滚动条显示或隐藏也可能同步触发排版。
-        parent.content_height = content_height;
+        parent.layout_height = content_height;
+        parent.content_height = (std::max)(parent.minimum_content_height, content_height);
         // SetWindowPos 返回之前，内层移动会被正在执行的外层系统调用覆盖。
         // 将同一窗口的更新串行化，原生调用完成后再应用最后一次请求。
         if (parent.layout_queue) {
@@ -227,19 +228,20 @@ struct LayoutEngine {
             if (!node || node->destroying) {
                 continue;
             }
-            const auto before = node->bounds;
+            auto& bounds = node->viewport ? *node->viewport : node->bounds;
+            const auto before = bounds;
             const auto& after = placement.bounds;
             if (before.position.x == after.position.x && before.position.y == after.position.y &&
                 before.size.width == after.size.width && before.size.height == after.size.height) {
                 continue;
             }
             // 原生尺寸通知里可能再次排版并恢复原尺寸。此时必须能观察到本轮的新值。
-            node->bounds = after;
+            bounds = after;
             try {
                 platform::set_bounds(*node, after);
             } catch (...) {
                 if (!node->destroying) {
-                    node->bounds = before;
+                    bounds = before;
                 }
                 throw;
             }
@@ -293,7 +295,8 @@ void clear_layout(Window& window) {
         ++parent->layout_revision;
     }
     parent->layout = {};
-    parent->content_height = 0;
+    parent->layout_height = 0;
+    parent->content_height = parent->minimum_content_height;
     if (parent->scrollable) {
         detail::platform::update_scroll(*parent);
     }

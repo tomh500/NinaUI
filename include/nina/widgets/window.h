@@ -19,6 +19,50 @@ public:
     /// @brief 使用聚合配置创建窗口，失败时抛出 UIError。
     explicit Window(const WindowOptions& options) : Owner(create(options)) {}
 
+    /// @brief 在父窗口内容区创建可见的局部滚动视口，子控件仍以该视口为父窗口。
+    Window(Window& parent, Rect viewport, int content_height)
+        : Owner(create_view(parent, viewport, content_height)) {}
+
+    /// @brief 设置局部滚动视口在父窗口中的外框。顶层窗口不支持。
+    Window& viewport(Rect bounds) {
+        auto node = record();
+        if (!node->viewport) {
+            throw UIError(Error::unsupported, "viewport");
+        }
+        detail::check_size(bounds.size);
+        detail::platform::set_bounds(*node, bounds);
+        node->viewport = bounds;
+        node->preferred_height = bounds.size.height;
+        return *this;
+    }
+
+    /// @brief 读取布局高度和显式内容高度的较大值，单位为逻辑像素。
+    int content_height() const {
+        return record()->content_height;
+    }
+
+    /// @brief 设置滚动内容最小高度。零恢复自动测量，负数无效。
+    Window& content_height(int height) {
+        auto node = record();
+        if (!node->scrollable || height < 0) {
+            throw UIError(Error::invalid_argument, "content_height");
+        }
+        node->minimum_content_height = height;
+        node->content_height = (std::max)(height, node->layout_height);
+        detail::platform::update_scroll(*node);
+        return *this;
+    }
+
+    /// @brief 将视口局部坐标转换到内容坐标，适用于鼠标命中判断。
+    Point to_content(Point point) const {
+        return translate_y(point, scroll_offset());
+    }
+
+    /// @brief 将内容坐标转换为视口局部坐标，适用于画布绘制。
+    Point to_viewport(Point point) const {
+        return translate_y(point, -scroll_offset());
+    }
+
     /// @brief 更换本窗口的原生控件主题，传 std::nullopt 恢复系统外观。当前仅 Win32 支持。
     Window& control_theme(std::optional<ControlTheme> theme) {
         detail::platform::set_control_theme(*record(), std::move(theme));
@@ -32,12 +76,12 @@ public:
 
     /// @brief 读取窗口标题的 UTF-8 副本。
     std::string title() const {
-        return detail::platform::get_text(*record());
+        return detail::platform::get_text(*top_level());
     }
 
     /// @brief 更新窗口标题，可继续设置属性。
     Window& title(const std::string& value) {
-        detail::platform::set_text(*record(), value);
+        detail::platform::set_text(*top_level(), value);
         return *this;
     }
 
@@ -189,6 +233,40 @@ public:
     }
 
 private:
+    std::shared_ptr<detail::Node> top_level() const {
+        auto node = record();
+        if (node->parent) {
+            throw UIError(Error::unsupported, "window title");
+        }
+        return node;
+    }
+
+    static Point translate_y(Point point, int delta) {
+        const auto y = std::int64_t{point.y} + delta;
+        if (y < INT32_MIN || y > INT32_MAX) {
+            throw UIError(Error::invalid_argument, "scroll coordinate");
+        }
+        return {point.x, static_cast<int>(y)};
+    }
+
+    static std::uint64_t create_view(Window& parent, Rect viewport, int height) {
+        auto owner = parent.record();
+        if (height < 0) {
+            throw UIError(Error::invalid_argument, "content_height");
+        }
+        detail::Node node;
+        node.parent = owner->token;
+        node.viewport = viewport;
+        node.bounds = viewport;
+        node.visible = true;
+        node.scrollable = true;
+        node.minimum_content_height = height;
+        node.content_height = height;
+        node.backend = owner->backend;
+        node.control_theme = owner->control_theme;
+        return detail::create_node(std::move(node), {});
+    }
+
     struct Invalid {};
     explicit Window(Invalid) : Owner(0) {}
     friend Window create_window(const WindowOptions&, std::error_code&);
@@ -204,6 +282,36 @@ private:
         return detail::create_node(std::move(node), options.title);
     }
 };
+
+/// @brief 创建可容纳画布与原生控件的局部纵向滚动区，默认由布局计算内容高度。
+inline Window create_scroll_view(Window& parent, Rect viewport, int content_height = 0) {
+    return Window(parent, viewport, content_height);
+}
+
+/// @brief 修改局部滚动区在父窗口内容坐标中的位置和大小。
+inline void set_viewport(Window& view, Rect bounds) {
+    view.viewport(bounds);
+}
+
+/// @brief 设置滚动内容最小高度，零恢复自动测量。
+inline void set_content_height(Window& window, int height) {
+    window.content_height(height);
+}
+
+/// @brief 读取实际内容高度。
+inline int get_content_height(const Window& window) {
+    return window.content_height();
+}
+
+/// @brief 将视口内的点转换到内容坐标。
+inline Point to_content(const Window& window, Point point) {
+    return window.to_content(point);
+}
+
+/// @brief 将内容中的点转换到视口坐标。
+inline Point to_viewport(const Window& window, Point point) {
+    return window.to_viewport(point);
+}
 
 /// @brief 更新窗口的原生控件主题，传 std::nullopt 恢复系统外观。
 inline void set_control_theme(Window& window, std::optional<ControlTheme> theme) {

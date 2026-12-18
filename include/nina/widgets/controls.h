@@ -265,6 +265,7 @@ public:
     using Widget::enabled;
     using Widget::value;
 
+protected:
     /// @brief 在 Win32 输入控件原生绘制后叠加装饰，传空函数移除。画布使用 GDI。
     /// @note 支持下拉框、滑块、复选框、文本框。系统仍绘制输入内容、边框和焦点。
     Derived& on_paint(std::function<void(Canvas&, const ControlPaint&)> callback) {
@@ -272,6 +273,7 @@ public:
         return static_cast<Derived&>(*this);
     }
 
+public:
     /// @copydoc Widget::draggable(bool)
     Derived& draggable(bool enable) {
         return static_cast<Derived&>(Widget::draggable(enable));
@@ -404,6 +406,7 @@ inline Label create_label(Window& parent, std::string text) {
 /// @brief 原生文本框，multiline 开启多行模式。
 class TextBox final : public detail::TypedWidget<TextBox> {
 public:
+    using TypedWidget::on_paint;
     /// @brief 按配置创建文本框。
     explicit TextBox(Window& parent, const WidgetOptions& options = {})
         : TypedWidget(parent, detail::Kind::TextBox, options) {}
@@ -426,6 +429,7 @@ inline TextBox create_text_box(Window& parent, std::string text) {
 /// @brief 原生复选框。
 class CheckBox final : public detail::TypedWidget<CheckBox> {
 public:
+    using TypedWidget::on_paint;
     /// @brief 按配置创建复选框。
     explicit CheckBox(Window& parent, const WidgetOptions& options = {})
         : TypedWidget(parent, detail::Kind::CheckBox, options) {}
@@ -492,6 +496,7 @@ inline RadioButton create_radio_button(Window& parent, std::string text) {
 /// @brief 原生下拉选择框。
 class ComboBox final : public detail::TypedWidget<ComboBox> {
 public:
+    using TypedWidget::on_paint;
     /// @brief 按配置创建下拉选择框。
     explicit ComboBox(Window& parent, const WidgetOptions& options = {})
         : TypedWidget(parent, detail::Kind::ComboBox, options) {}
@@ -542,6 +547,7 @@ inline ComboBox create_combo_box(Window& parent, std::string text) {
 /// @brief 原生整型滑块。
 class Slider final : public detail::TypedWidget<Slider> {
 public:
+    using TypedWidget::on_paint;
     /// @brief 按配置创建整型滑块。
     explicit Slider(Window& parent, const WidgetOptions& options = {})
         : TypedWidget(parent, detail::Kind::Slider, options) {}

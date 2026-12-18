@@ -255,6 +255,29 @@ void reentry() {
 }
 #endif
 
+void scroll_view() {
+    ui::Window window("Viewport", {520, 320});
+    ui::Label sidebar(window);
+    auto view = ui::create_scroll_view(window, {{124, 12}, {300, 180}}, 540);
+    ui::TextBox editor(view, "input");
+    editor.position(18, 410);
+    ui::scroll_to(view, 105);
+    check(view.scroll_offset() == 105 && !window.scroll_offset(), "isolated offset");
+    const auto point = ui::to_viewport(view, editor.position());
+    check(point.x == 18 && point.y == 305 && view.to_content(point).y == 410, "viewport coordinates");
+    rejects([&] { view.to_content({0, INT32_MAX}); });
+    rejects([&] { ui::set_content_height(view, -1); });
+    ui::row(window, {ui::fixed(sidebar, 100), view});
+    ui::column(view, {editor});
+    check(view.content_height() == 540, "layout lost explicit extent");
+    ui::clear_layout(view);
+    check(view.content_height() == 540, "clear lost explicit extent");
+    ui::set_content_height(view, 0);
+    check(!view.scroll_offset() && !ui::get_content_height(view), "offset after shrink");
+    window.destroy();
+    check(!view.valid() && !editor.valid(), "viewport subtree outlived owner");
+}
+
 void invalid() {
     ui::Window window("Invalid", {510, 320});
     ui::Window other("Other");
@@ -289,6 +312,7 @@ int main() {
         grid();
         nested();
         minimums();
+        scroll_view();
 #ifdef _WIN32
         reentry();
 #endif

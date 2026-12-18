@@ -132,6 +132,31 @@ struct PaintScope {
     }
 };
 
+void refresh_children(Node& window, unsigned dpi) {
+    std::vector<std::uint64_t> children;
+    for (const auto& entry : nodes) {
+        if (entry.second->parent == window.token) {
+            children.push_back(entry.first);
+        }
+    }
+    for (auto token : children) {
+        auto child = find(token);
+        if (!child || child->destroying || !child->handle || window.destroying) {
+            continue;
+        }
+        // 子视口的 data 保存滚动状态，不能用字体覆盖。按外框重新定位后再更新其子控件。
+        if (child->viewport) {
+            position_control(*child, *child->viewport, dpi);
+            refresh_children(*child, dpi);
+        } else {
+            apply_font(*child, dpi);
+            if (!child->destroying) {
+                position_control(*child, child->bounds, dpi);
+            }
+        }
+    }
+}
+
 void refresh_dpi(Node& window, const RECT& suggested) {
     const auto native = hwnd(window);
     if (!SetWindowPos(native, nullptr, suggested.left, suggested.top,
@@ -139,14 +164,7 @@ void refresh_dpi(Node& window, const RECT& suggested) {
                       SWP_NOZORDER | SWP_NOACTIVATE)) {
         throw UIError(Error::native_failure, "WM_DPICHANGED");
     }
-    const auto dpi = window_dpi(native);
-    for (const auto& entry : nodes) {
-        auto& child = *entry.second;
-        if (child.parent == window.token && !child.destroying && child.handle) {
-            apply_font(child, dpi);
-            position_control(child, child.bounds, dpi);
-        }
-    }
+    refresh_children(window, window_dpi(native));
 }
 
 LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second) noexcept {
@@ -219,13 +237,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
                 current->bounds.size = {logical(client.right, dpi), logical(client.bottom, dpi)};
                 if (auto layout = current->layout) {
                     layout(current->bounds.size);
+                } else if (current->scrollable && !current->updating) {
+                    update_scroll(*current);
                 }
             }
             return 0;
         }
         case WM_MOVE: {
             RECT outer{};
-            if (!IsIconic(window) && GetWindowRect(window, &outer)) {
+            if (!current->parent && !IsIconic(window) && GetWindowRect(window, &outer)) {
                 const auto dpi = window_dpi(window);
                 current->bounds.position = {logical(outer.left, dpi), logical(outer.top, dpi)};
             }
@@ -510,7 +530,7 @@ void set_backend(Node& node, GraphicsBackend backend) {
 void set_bounds(Node& node, Rect bounds) {
     const auto window = hwnd(node);
     const auto dpi = window_dpi(window);
-    if (node.kind != Kind::Window) {
+    if (node.kind != Kind::Window || node.viewport) {
         position_control(node, bounds, dpi);
         return;
     }
@@ -567,21 +587,32 @@ void create(Node& node, const std::string& text) {
         return;
     }
     DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    DWORD extended = 0;
+    HWND parent = nullptr;
+    if (node.viewport) {
+        // WS_EX_CONTROLPARENT 让根窗口的对话框导航进入视口，原生子窗口负责裁剪。
+        style = WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
+        extended = WS_EX_CONTROLPARENT;
+        parent = hwnd(*require(node.parent));
+    }
     if (!node.resizable) {
         style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
     }
     // 首次创建时还不能查询此窗口所在显示器的 DPI。保持隐藏，等 HWND 有效后再调整尺寸。
     const auto requested = node.bounds;
     const auto title = wide(text);
-    HWND window = CreateWindowExW(0, kClassName, title.c_str(), style, requested.position.x,
+    HWND window = CreateWindowExW(extended, kClassName, title.c_str(), style, requested.position.x,
                                   requested.position.y, requested.size.width, requested.size.height,
-                                  nullptr, nullptr, GetModuleHandleW(nullptr), &node);
+                                  parent, nullptr, GetModuleHandleW(nullptr), &node);
     if (!window) {
         throw UIError(Error::creation_failed, "CreateWindowExW");
     }
     node.handle = window;
     try {
         set_bounds(node, requested);
+        if (node.viewport) {
+            update_scroll(node);
+        }
         set_backend(node, node.backend);
         if (node.control_theme) {
             set_control_theme(node, node.control_theme);

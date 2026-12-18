@@ -153,7 +153,8 @@ void message(Node& parent, const std::string& title, const std::string& text) {
     AsyncResult request;
     OwnedObject<GtkAlertDialog> dialog(gtk_alert_dialog_new("%s", title.c_str()), g_object_unref);
     gtk_alert_dialog_set_detail(dialog.get(), text.c_str());
-    gtk_alert_dialog_choose(dialog.get(), GTK_WINDOW(parent.handle), request.cancel_token(),
+    auto* owner = GTK_WINDOW(gtk_widget_get_root(GTK_WIDGET(parent.handle)));
+    gtk_alert_dialog_choose(dialog.get(), owner, request.cancel_token(),
                             AsyncResult::ready, &request);
     GError* failure = nullptr;
     gtk_alert_dialog_choose_finish(dialog.get(), request.wait(token), &failure);
@@ -167,7 +168,8 @@ std::string open_file(Node& parent) {
     const auto token = parent.token;
     AsyncResult request;
     OwnedObject<GtkFileDialog> dialog(gtk_file_dialog_new(), g_object_unref);
-    gtk_file_dialog_open(dialog.get(), GTK_WINDOW(parent.handle), request.cancel_token(),
+    auto* owner = GTK_WINDOW(gtk_widget_get_root(GTK_WIDGET(parent.handle)));
+    gtk_file_dialog_open(dialog.get(), owner, request.cancel_token(),
                          AsyncResult::ready, &request);
     GError* failure = nullptr;
     OwnedObject<GFile> file(gtk_file_dialog_open_finish(dialog.get(), request.wait(token), &failure),

@@ -72,6 +72,10 @@ struct Node {
     int preferred_height = 0;
     bool resizable = true;
     bool scrollable = false;
+    // 子视口的外框参与父布局，bounds.size 始终记录扣除原生滚动条后的客户区。
+    std::optional<Rect> viewport;
+    int minimum_content_height = 0;
+    int layout_height = 0;
     int content_height = 0;
     bool multiline = false;
     int drop_down_rows = 0;

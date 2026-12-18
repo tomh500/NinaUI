@@ -23,6 +23,9 @@ public:
     /// @brief 允许直接在布局列表里放入具名控件。
     LayoutItem(Widget& widget) : token_(detail::Access::node(widget)->token) {}
 
+    /// @brief 允许把局部滚动视口加入其父窗口的布局。
+    LayoutItem(Window& view) : token_(detail::Access::node(view)->token) {}
+
     /// @brief 兼容列表中使用 std::ref 包装的不同种类控件。
     template <typename T>
     LayoutItem(std::reference_wrapper<T> widget) : LayoutItem(widget.get()) {}

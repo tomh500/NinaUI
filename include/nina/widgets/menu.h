@@ -142,6 +142,9 @@ public:
     /// @brief 取得窗口菜单栏，重复调用共享其中的命令。
     explicit MenuBar(Window& window) {
         auto node = detail::Access::node(window);
+        if (node->parent) {
+            throw UIError(Error::unsupported, "scroll view menu");
+        }
         token_ = node->token;
         if (!node->menu) {
             node->menu = std::make_shared<detail::MenuState>();

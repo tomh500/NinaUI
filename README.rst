@@ -32,6 +32,8 @@ The native projects choose the installed MSVC toolset and enable
   ``Object`` and ``Configured`` implement the same counter as ``Procedural``.
 * ``Layout``, ``ModernDemo``, ``Controls``, ``Drawing``, ``Menus``, ``Drop`` and ``Drag`` are runnable
   desktop examples. ``NinaUI`` and ``NinaModern`` build static libraries.
+* ``ScrollView`` in the development tree shows a fixed sidebar and footer, a scrolling canvas
+  with native inputs, and in-place language changes. Build it with the matching library sources.
 * Outputs live under ``build/vs/<toolset>/x64/stdcpp20/`` in
   ``include``, ``bin/<configuration>`` and ``lib/<configuration>``. Use
   ``/p:NinaLanguageStandard=stdcpp17`` with MSBuild to build all projects as C++17.

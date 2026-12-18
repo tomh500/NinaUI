@@ -326,12 +326,16 @@ struct Access {
 
 inline void resize(Node& node, Size size) {
     check_size(size);
-    auto bounds = node.bounds;
+    auto bounds = node.viewport.value_or(node.bounds);
     bounds.size = size;
     platform::set_bounds(node, bounds);
     // 顶层窗口由适配器记录实际尺寸。控件保留应用请求的逻辑位置和大小。
-    if (node.parent) {
-        node.bounds = bounds;
+    if (node.parent && !node.destroying) {
+        if (node.viewport) {
+            node.viewport = bounds;
+        } else {
+            node.bounds = bounds;
+        }
         node.preferred_height = size.height;
         refresh_parent(node);
     }

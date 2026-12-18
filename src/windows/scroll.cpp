@@ -44,10 +44,13 @@ void reposition(Node& window, ScrollState& state, int offset) {
                 break;
             }
             if (auto child = find(token); child && child->handle && !child->destroying) {
-                position_control(*child, child->bounds, dpi);
+                position_control(*child, child->viewport.value_or(child->bounds), dpi);
             }
         }
     } while (!window.destroying && offset != state.offset);
+    if (window.paint && !window.destroying) {
+        redraw(window);
+    }
 }
 } // namespace
 

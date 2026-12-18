@@ -165,7 +165,8 @@ void update_scroll(Node& window) {
     const auto previous_page = gtk_adjustment_get_page_size(adjustment);
     // GtkViewport 处理焦点切换。若只是窗口缩小而焦点没有改变，也保留原本可见的输入框。
     if (page < previous_page) {
-        auto* focus = gtk_window_get_focus(GTK_WINDOW(window.handle));
+        auto* root = gtk_widget_get_root(GTK_WIDGET(window.handle));
+        auto* focus = root ? gtk_root_get_focus(root) : nullptr;
         for (const auto& entry : nodes) {
             const auto& child = *entry.second;
             if (!focus || child.parent != window.token || child.destroying) {
@@ -188,7 +189,7 @@ void update_scroll(Node& window) {
 }
 
 void set_bounds(Node& node, Rect bounds) {
-    if (node.kind == Kind::Window) {
+    if (node.kind == Kind::Window && !node.parent) {
         // 顶层绝对位置由合成器决定。只处理默认客户区大小，不能假设使用 X11。
         if (bounds.position.x != node.bounds.position.x || bounds.position.y != node.bounds.position.y) {
             throw UIError(Error::unsupported, "window position");
@@ -216,18 +217,21 @@ void set_bounds(Node& node, Rect bounds) {
         return;
     }
     auto parent = require(node.parent);
-    auto* widget = GTK_WIDGET(node.container);
+    auto* widget = GTK_WIDGET(node.viewport ? node.handle : node.container);
     // 先移动再改尺寸。notify::width-request 的处理程序可以立即改布局或销毁控件，
     // 返回后不能继续用旧坐标移动。原生变换通知重入时也要放弃剩余操作。
     const auto revision = parent->layout_revision;
     gtk_fixed_move(GTK_FIXED(parent->container), widget, bounds.position.x, bounds.position.y);
     if (!node.destroying && !parent->destroying && parent->layout_revision == revision) {
         gtk_widget_set_size_request(widget, bounds.size.width, bounds.size.height);
+        if (node.viewport && !node.destroying && !gtk_widget_get_mapped(widget)) {
+            set_client_size(node, bounds.size);
+        }
     }
 }
 
 GtkWidget* outer(Node& node) {
-    return GTK_WIDGET(node.parent ? node.container : node.handle);
+    return GTK_WIDGET(node.kind == Kind::Window ? node.handle : node.container);
 }
 
 void set_visible(Node& node, bool visible) {
@@ -277,11 +281,14 @@ gboolean close_requested(GtkWindow*, gpointer data) noexcept {
     return true;
 }
 
-void mouse_pressed(GtkGestureClick*, int, double x, double y, gpointer data) noexcept {
+void mouse_pressed(GtkGestureClick* gesture, int, double x, double y, gpointer data) noexcept {
     try {
         auto node = find(token_from(data));
         if (node && !node->destroying && node->mouse) {
             auto callback = node->mouse;
+            if (node->viewport) {
+                gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+            }
             callback({static_cast<int>(x), static_cast<int>(y)});
         }
     } catch (...) {
@@ -350,7 +357,7 @@ void create(Node& node, const std::string& text) {
         check_utf8(item);
     }
     auto data = token_data(node);
-    if (node.parent) {
+    if (node.kind != Kind::Window) {
         create_control(node, text);
         g_object_weak_ref(G_OBJECT(node.handle), forgotten, data);
         return;
@@ -359,17 +366,25 @@ void create(Node& node, const std::string& text) {
     // Overlay 先快照固定的绘图区域，再叠加原生控件。只有控件层随表单滚动。
     auto* area = gtk_drawing_area_new();
     node.data = std::shared_ptr<void>(g_object_ref_sink(area), g_object_unref);
-    auto* window = gtk_window_new();
+    auto* overlay = gtk_overlay_new();
+    auto* window = node.viewport ? overlay : gtk_window_new();
     node.handle = window;
     g_object_weak_ref(G_OBJECT(window), forgotten, data);
-    gtk_window_set_title(GTK_WINDOW(window), text.c_str());
-    gtk_window_set_resizable(GTK_WINDOW(window), node.resizable);
-    // 菜单栏在纵向容器中占用自己的高度。窗口绘图与控件定位共享剩余的客户区。
-    auto* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_window_set_child(GTK_WINDOW(window), content);
-    auto* overlay = gtk_overlay_new();
-    gtk_widget_set_vexpand(overlay, true);
-    gtk_box_append(GTK_BOX(content), overlay);
+    if (node.viewport) {
+        auto parent = require(node.parent);
+        const auto bounds = *node.viewport;
+        gtk_widget_set_overflow(overlay, GTK_OVERFLOW_HIDDEN);
+        gtk_fixed_put(GTK_FIXED(parent->container), overlay, bounds.position.x, bounds.position.y);
+    } else {
+        gtk_window_set_title(GTK_WINDOW(window), text.c_str());
+        gtk_window_set_resizable(GTK_WINDOW(window), node.resizable);
+        // 菜单栏在纵向容器中占用自己的高度。窗口绘图与控件定位共享剩余的客户区。
+        auto* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_window_set_child(GTK_WINDOW(window), content);
+        gtk_widget_set_vexpand(overlay, true);
+        gtk_box_append(GTK_BOX(content), overlay);
+        g_signal_connect(window, "close-request", G_CALLBACK(close_requested), data);
+    }
     gtk_overlay_set_child(GTK_OVERLAY(overlay), area);
     auto* controls = gtk_fixed_new();
     node.container = controls;
@@ -382,6 +397,17 @@ void create(Node& node, const std::string& text) {
         gtk_viewport_set_child(GTK_VIEWPORT(viewport), sheet);
         gtk_viewport_set_scroll_to_focus(GTK_VIEWPORT(viewport), true);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), viewport);
+        // 控件由 GtkViewport 自动平移，画布仍使用视口坐标，偏移变化后需重绘文字。
+        auto* adjustment = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+        g_signal_connect(adjustment, "value-changed", G_CALLBACK(+[](GtkAdjustment*, gpointer id) noexcept {
+            try {
+                if (auto target = find(token_from(id)); target && target->paint && !target->destroying) {
+                    redraw(*target);
+                }
+            } catch (...) {
+                capture_exception();
+            }
+        }), data);
         gtk_overlay_add_overlay(GTK_OVERLAY(overlay), scroll);
         gtk_overlay_set_clip_overlay(GTK_OVERLAY(overlay), scroll, true);
     } else {
@@ -389,7 +415,6 @@ void create(Node& node, const std::string& text) {
     }
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), draw, data, nullptr);
     g_signal_connect(area, "resize", G_CALLBACK(resized), data);
-    g_signal_connect(window, "close-request", G_CALLBACK(close_requested), data);
     auto* click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
     g_signal_connect(click, "pressed", G_CALLBACK(mouse_pressed), data);
