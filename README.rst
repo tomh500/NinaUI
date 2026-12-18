@@ -8,8 +8,11 @@ C++17 / C++20 native desktop UI for Windows and Linux
 
 NinaUI lets a desktop application use native controls without including
 Windows or GTK headers. Strings are UTF-8. Layout uses logical pixels.
-NinaUI 1.0.0 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
+NinaUI 1.0.1 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
 See the `release notes <CHANGELOG.rst>`_ and `Chinese PDF guide <output/pdf/NinaUI-Guide-zh-CN.pdf>`_.
+
+Within ``1.X.Y``, X marks a major development iteration. Y covers fixes and
+incremental improvements within that iteration.
 
 Get the `latest stable release <https://github.com/tomh500/NinaUI/releases/latest>`_.
 Download the MSVC x64 SDK for existing Visual Studio projects, the source
@@ -328,14 +331,20 @@ The editable build uses the current checkout. Omit ``[modern]`` for the core.
     cmake --build build/my-consumer --config Release
     .\build\my-consumer\Release\consumer.exe
 
-Set ``VCPKG_ROOT`` to your vcpkg checkout. This port is for local
-development and has not been submitted to the official registry.
+Set ``VCPKG_ROOT`` to your vcpkg checkout. These commands use the local overlay independently of official registry availability.
 
 Nightly builds
 --------------
 
 The `Nightly workflow <https://github.com/tomh500/NinaUI/actions/workflows/nightly.yml>`_
-checks ``main`` daily at 18:17 UTC. It skips commits that already have a
-nightly release. Maintainers can choose **Run workflow** on ``main`` to build
-again. These automated packages are marked as prereleases and do not replace
-the latest stable release. The workflow builds packages without running tests.
+builds on C++ or build configuration changes on ``main`` and on manual dispatch.
+The `rolling prerelease <https://github.com/tomh500/NinaUI/releases/tag/nightly>`_
+contains MSVC and Ubuntu packages, sources and SHA256SUMS. No tests run.
+The ``nightly-builds`` branch tracks the published commit.
+
+While the registry submission is pending, use the bundled overlay from this
+checkout in a fresh install root. This overlay requires ``--head``.
+
+.. code-block:: powershell
+
+    vcpkg install 'tomh500-ninaui[modern]:x64-windows' --classic --head --overlay-ports=ports --x-install-root=build/nightly-installed

@@ -1,9 +1,18 @@
 name: Nightly
 
 on:
-  schedule:
-    # 02:17 Asia/Shanghai, on the following calendar day.
-    - cron: '17 18 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.cpp'
+      - '**/*.h'
+      - 'include/**'
+      - '**/CMakeLists.txt'
+      - 'cmake/**'
+      - 'vs/**'
+      - '*.props'
+      - 'scripts/package_msvc.py'
+      - '.github/workflows/nightly.yml'
   workflow_dispatch:
 
 permissions:
@@ -22,19 +31,9 @@ jobs:
       stamp: ${{ steps.plan.outputs.stamp }}
     steps:
       - id: plan
-        name: Skip commits with a published nightly unless requested manually
-        env:
-          GH_TOKEN: ${{ github.token }}
+        name: Identify the source revision
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-              --jq '.[] | select(.prerelease and (.draft | not)) | .tag_name' > tags.txt
-            if grep -Eq "^nightly-[0-9]+-[0-9]+-[0-9]+-${GITHUB_SHA}$" tags.txt; then
-              echo "This main commit already has a nightly." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          fi
           echo "build=true" >> "$GITHUB_OUTPUT"
           echo "stamp=$(TZ=Asia/Shanghai date +%Y%m%d)-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
 
@@ -58,7 +57,7 @@ jobs:
         run: |
           python scripts/package_msvc.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Rename-Item -LiteralPath build/NinaUI-1.0.0-msvc-x64.zip -NewName 'NinaUI-nightly-${{ needs.plan.outputs.stamp }}-msvc-${{ matrix.toolset }}-x64.zip'
+          Rename-Item -LiteralPath build/NinaUI-1.0.1-msvc-x64.zip -NewName 'NinaUI-nightly-${{ needs.plan.outputs.stamp }}-msvc-${{ matrix.toolset }}-x64.zip'
       - uses: actions/upload-artifact@v7
         with:
           name: nightly-${{ matrix.toolset }}
@@ -113,16 +112,30 @@ jobs:
           pattern: nightly-*
           merge-multiple: true
           path: dist
-      - name: Create a distinct prerelease for this build
+      - name: Publish the rolling Nightly
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           STAMP: ${{ needs.plan.outputs.stamp }}
         run: |
           set -euo pipefail
-          tag="nightly-${STAMP%%-*}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA"
+          export GH_REPO="$GITHUB_REPOSITORY"
+          api="repos/$GH_REPO"
+          for file in NinaUI-nightly-*; do mv "$file" "${file/-$STAMP/}"; done
           sha256sum NinaUI-nightly-* > SHA256SUMS
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "NinaUI Nightly $STAMP" \
-            --notes "Automated build of main at $GITHUB_SHA. No tests were run. Use a stable release for production." \
-            NinaUI-nightly-* SHA256SUMS
+          title="NinaUI Nightly $STAMP"
+          notes="Built from $GITHUB_SHA without tests. For vcpkg use --head with the nightly overlay."
+          if gh release view nightly >/dev/null 2>&1; then
+            gh api "$api/compare/nightly...$GITHUB_SHA" --jq .status | grep -Eq '^(ahead|identical)$'
+            gh release upload nightly NinaUI-nightly-* SHA256SUMS --clobber
+            gh api -X PATCH "$api/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true
+            gh release edit nightly --prerelease --latest=false --title "$title" --notes "$notes"
+          else
+            gh release create nightly --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "$title" --notes "$notes" NinaUI-nightly-* SHA256SUMS
+          fi
+          if gh api "$api/git/ref/heads/nightly-builds" >/dev/null 2>&1; then
+            gh api -X PATCH "$api/git/refs/heads/nightly-builds" -f sha="$GITHUB_SHA"
+          else
+            gh api -X POST "$api/git/refs" -f ref=refs/heads/nightly-builds -f sha="$GITHUB_SHA"
+          fi

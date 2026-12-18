@@ -5,7 +5,7 @@ NinaUI 中文使用指南
 在 Linux 上使用 GTK 4。应用只需包含 ``<NinaUI>``。
 源码和传入的字符串使用 UTF-8。最低要求为 C++17，以下完整程序也可用 C++20 编译。
 
-此指南配合 NinaUI 1.0.0 桌面版使用。升级时请同时替换头文件和静态库，重新生成应用。
+此指南配合 NinaUI 1.0.1 桌面版使用。升级时请同时替换头文件和静态库，重新生成应用。
 项目采用 `MIT 许可证 <../LICENSE>`_。
 
 .. contents:: 本页导航
@@ -72,10 +72,21 @@ NinaUI 中文使用指南
 并入应用。分发成品时无需附带 NinaUI 头文件、``.lib`` 或 NinaUI DLL。系统提供 Win32
 控件、GDI+ 和 Direct2D。应用自己的资源、插件和其他依赖仍按需分发。
 
+使用 Nightly
+-------------------------
+
+主分支的 C++ 或构建配置更新后，GitHub Actions 自动构建并更新 ``nightly`` 预发布。
+在源码根目录执行以下命令，从 ``nightly-builds`` 获取已发布的开发版。每次升级请换用新的安装目录。
+此 overlay 仅用于 Nightly，必须指定 ``--head``。Nightly 只构建，未运行测试。
+
+.. code-block:: powershell
+
+    vcpkg install 'tomh500-ninaui[modern]:x64-windows' --classic --head --overlay-ports=ports --x-install-root=build/nightly-installed
+
 在本地尝试 vcpkg
 -------------------------
 
-当前开发版使用源码树里的本地 port。下面的 PowerShell 命令在源码根目录执行，
+NinaUI 源码树带有可独立使用的本地 port。下面的 PowerShell 命令在源码根目录执行，
 使用独立的安装目录。修改源码后换一个新的安装目录，避免继续使用旧库。
 
 .. code-block:: powershell
@@ -84,7 +95,7 @@ NinaUI 中文使用指南
 
 只使用核心时去掉 ``[modern]``。在 ``build/my-installed/x64-windows`` 下使用
 ``include``、``lib`` 和 ``debug/lib``。此 triplet 的应用分别用 ``/MD`` 和 ``/MDd``。
-此版本尚未提交官方仓库。
+这些命令使用本地 overlay，不依赖官方 registry 收录。
 
 第一个桌面应用
 --------------------
@@ -210,6 +221,69 @@ Cairo 和 Pango。若系统缺少开发包，可先安装依赖，随后在应�
   回调引用的 C++ 变量必须活到回调结束，移动对象也不会自动修改旧的引用捕获。
 * 默认为窗口和控件分配 ID。需要显式标识时设置配置的 ``id`` 字段，例如 ``options.id = {42};``。
   非零 ID 在同一会话的所有活跃窗口和控件中必须唯一。``ui::exists({42})`` 可查询占用情况。
+
+键盘、鼠标与交互状态
+~~~~~~~~~~~~~~~~~~~~~~
+
+按钮、标签、复选框和单选框可以监听点击。文本框、选择列表、滑块以及复选框和单选框
+可以监听用户修改。键盘激活按钮也属于点击；需要处理选中状态时，优先使用修改事件。
+进度条用于显示结果。每个回调通道只有一个绑定位置，需要执行多项操作时可在同一个函数中完成。
+
+下面的完整程序将点击按钮和窗口收到的 Enter 键关联到同一个命令，Escape 键请求退出。
+窗口收到鼠标主键按下时则显示坐标，控件仍保留自己的原生输入行为。
+
+.. code-block:: cpp
+
+    #include <NinaUI>
+    #include <string>
+
+    namespace ui = NinaUI;
+
+    int main() {
+        ui::Application app;
+        auto window = ui::create_window("交互示例", {400, 240});
+        auto button = ui::create_button(window, "加一");
+        auto status = ui::create_label(window, "次数 0");
+        int count = 0;
+        ui::column(window, {button, status});
+        auto increment = [&] {
+            ui::set_text(status, "次数 " + std::to_string(++count));
+        };
+        ui::on_click(button, increment);
+        ui::on_key(window, [&](ui::Key key) {
+            if (key == ui::Key::Enter) increment();
+            if (key == ui::Key::Escape) app.quit();
+        });
+        ui::on_mouse_down(window, [&](ui::Point point) {
+            ui::set_text(status, std::to_string(point.x) + ", " +
+                         std::to_string(point.y));
+        });
+        ui::show(window);
+        return app.run();
+    }
+
+``on_key`` 接收跨平台的 ``Key`` 枚举，包含常用导航键、F1 到 F12、字母 A 到 Z 和
+``Digit0`` 到 ``Digit9``。未映射的键为 ``Unknown``。原生控件可能优先消费按键，
+输入框中的文字和输入法提交内容应通过 ``get_text`` 读取。
+需要平台键值时可以注册 ``on_key_down(window, callback)``，其参数为 ``unsigned``。
+
+``on_mouse_down`` 接收窗口客户区内的主键按下坐标，适合画布绘制的元素命中判断。
+点击事件则由原生控件产生。Windows 在库内部运行 Win32 消息循环，Linux 运行 GTK
+主上下文并监听信号，业务代码只调用 NinaUI API。
+
+等待循环只为控件点击、修改、菜单和文件投放产生可查询通知。键盘、鼠标、绘制、关闭和
+计时器仍通过回调执行。若要每隔一段时间更新界面，可把重复计时器与 ``app.run()`` 配合使用。
+
+保持界面响应
+~~~~~~~~~~~~~~~~
+
+事件回调和计时器使用同一个 UI 线程。耗时的文件处理、网络请求和计算可交给工作线程；
+工作线程只操作自己的数据，通过互斥锁等标准 C++ 同步机制交回结果。
+UI 线程可用 ``start_timer`` 定期检查结果，在本线程更新控件。
+窗口关闭或程序退出时，要安排停止计时器和后台任务，并保证它们引用的数据仍存活。
+
+现有接口没有通用跨线程 UI 调度函数。异常可在事件循环外捕获；涉及多个窗口时，
+用 ``valid()`` 检查关闭的窗口及控件，再决定是否更新。
 
 控件与布局
 -----------------
@@ -756,6 +830,56 @@ Ubuntu 使用以下命令。
 ``Style::Standard`` 适合次要命令。按钮四角使用 ``theme.surface`` 填充，建议设为周围的
 纯色背景。``apply`` 保存主题副本，再次调用会替换之前的画笔。完整示例在开启 Modern 后
 安装到 ``share/NinaUI/examples/modern/main.cpp``。
+
+日常开发接口速查
+~~~~~~~~~~~~~~~~~~~~
+
+.. list-table:: 自由函数与成员接口的对应关系
+   :header-rows: 1
+
+   * - 操作
+     - 自由函数
+     - 成员式
+   * - 读写控件文字
+     - ``get_text`` / ``set_text``
+     - ``text()`` / ``text(value)``
+   * - 是否选中
+     - ``get_checked`` / ``set_checked``
+     - ``checked()`` / ``checked(bool)``
+   * - 读写索引或数值
+     - ``get_value`` / ``set_value``
+     - ``value()`` / ``value(int)``
+   * - 显示或隐藏
+     - ``show`` / ``hide``
+     - ``show()`` / ``hide()``
+   * - 启用或禁用
+     - ``get_enabled`` / ``set_enabled``
+     - ``enabled()`` / ``enabled(bool)``
+   * - 位置、大小
+     - ``get_position`` / ``set_position``、``get_size`` / ``set_size``
+     - ``position()`` / ``position(Point)``、``size()`` / ``size(Size)``
+   * - 窗口标题、透明度
+     - ``set_title`` / ``set_opacity``
+     - ``title(text)`` / ``opacity(double)``
+   * - 注册或解除回调
+     - ``on_click(widget, fn)`` / ``on_click(widget, {})``
+     - ``on_click(fn)`` / ``on_click({})``
+   * - 生命周期
+     - ``valid`` / ``destroy``
+     - ``valid()`` / ``destroy()``
+
+透明度范围为 0 到 1。位置操作针对控件，窗口尺寸为客户区尺寸。
+普通控件文字、背景与字体主要由系统主题决定。需要自定义按钮外观时用按钮绘制回调或 Modern。
+``dark_theme()`` 可查询主题偏好。程序设置控件文字、数值或选中状态后，应显式刷新相关业务状态。
+
+需要接入平台独有能力时，可在独立的适配源文件包含 ``<nina/native.h>``。
+``ui::native::handle(window)`` 或 ``ui::native::handle(widget)`` 返回借用的 ``void*``，
+按平台转换为 Win32 或 GTK 原生类型。只能在 UI 线程且对象有效时使用，释放由 NinaUI 负责。
+1.0 的公共控件集合、窗口、布局、菜单、绘图和系统服务可从公开头文件查阅；
+例如 ``include/nina/widgets/controls.h`` 包含所有控件及其自由函数。
+需要树形控件、表格、标签页、系统托盘、任意原生消息拦截等功能时，须通过应用自定义绘图
+或平台适配实现。目前公开接口没有这些组件。平台验证情况见
+`覆盖矩阵 <coverage.zh-CN.rst>`_。
 
 从示例继续学习
 ----------------------
