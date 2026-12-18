@@ -2,35 +2,6 @@
 
 namespace NinaUI::detail::platform {
 
-// WM_SETFONT 不转移所有权。每个控件借用自己的 HFONT，直到控件销毁或切换显示器。
-struct ControlFont {
-    HFONT handle = nullptr;
-
-    ~ControlFont() {
-        if (handle) {
-            DeleteObject(handle);
-        }
-    }
-};
-
-void apply_font(Node& node, unsigned dpi) {
-    NONCLIENTMETRICSW metrics{};
-    metrics.cbSize = sizeof(metrics);
-    const BOOL success = dpi_api.metrics
-        ? dpi_api.metrics(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi)
-        : SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
-    if (!success) {
-        throw UIError(Error::native_failure, "SPI_GETNONCLIENTMETRICS");
-    }
-    auto font = std::make_shared<ControlFont>();
-    font->handle = CreateFontIndirectW(&metrics.lfMessageFont);
-    if (!font->handle) {
-        throw UIError(Error::creation_failed, "CreateFontIndirectW");
-    }
-    SendMessageW(hwnd(node), WM_SETFONT, reinterpret_cast<WPARAM>(font->handle), TRUE);
-    node.data = std::move(font);
-}
-
 int get_value(Node& node) {
     const auto window = hwnd(node);
     switch (node.kind) {
@@ -86,6 +57,48 @@ void set_value(Node& node, int value) {
         break;
     default:
         throw UIError(Error::unsupported, "set_value");
+    }
+}
+
+void replace_items(Node& node, const std::vector<std::string>& items, int selected) {
+    const bool combo = node.kind == Kind::ComboBox;
+    const auto window = hwnd(node);
+    const auto insert = combo ? CB_INSERTSTRING : LB_INSERTSTRING;
+    const auto remove = combo ? CB_DELETESTRING : LB_DELETESTRING;
+    const auto previous = get_value(node);
+    const auto top = SendMessageW(window, combo ? CB_GETTOPINDEX : LB_GETTOPINDEX, 0, 0);
+    // 只改动不同的区间。先插入再删除，转换失败或系统内存不足时可撤回新项。
+    std::size_t begin = 0;
+    while (begin < items.size() && begin < node.items.size() && items[begin] == node.items[begin]) {
+        ++begin;
+    }
+    auto end = items.size();
+    auto old_end = node.items.size();
+    while (end > begin && old_end > begin && items[end - 1] == node.items[old_end - 1]) {
+        --end;
+        --old_end;
+    }
+    auto index = begin;
+    try {
+        for (; index < end; ++index) {
+            const auto text = wide(items[index]);
+            if (SendMessageW(window, insert, index, reinterpret_cast<LPARAM>(text.c_str())) < 0) {
+                throw UIError(Error::native_failure, "insert item");
+            }
+        }
+    } catch (...) {
+        while (index > begin) {
+            SendMessageW(window, remove, --index, 0);
+        }
+        set_value(node, previous);
+        throw;
+    }
+    for (auto i = begin; i < old_end; ++i) {
+        SendMessageW(window, remove, end, 0);
+    }
+    set_value(node, selected);
+    if (top >= 0 && static_cast<std::size_t>(top) < items.size()) {
+        SendMessageW(window, combo ? CB_SETTOPINDEX : LB_SETTOPINDEX, top, 0);
     }
 }
 
@@ -176,7 +189,14 @@ Rect control_pixels(const Node& node, Rect bounds, unsigned dpi) {
     const auto y = edge(bounds.position.y);
     const auto width = edge(std::int64_t{bounds.position.x} + bounds.size.width) - x;
     auto height = edge(std::int64_t{bounds.position.y} + bounds.size.height) - y;
-    if (node.kind == Kind::ComboBox) {
+    if (node.drop_down_rows) {
+        // 选择区和列表项分别测量。总高度还包含列表上下边框，不能把行数当作 DIP。
+        const auto row = SendMessageW(hwnd(node), CB_GETITEMHEIGHT, 0, 0);
+        if (row <= 0 || row > UINT16_MAX || height > UINT16_MAX) {
+            throw UIError(Error::invalid_argument, "drop_down_rows");
+        }
+        height += row * node.drop_down_rows + 2 * GetSystemMetrics(SM_CYBORDER);
+    } else if (node.kind == Kind::ComboBox) {
         // Win32 的下拉框总高度包含弹出列表，收起时的高度则由原生控件按字体决定。
         height += edge(160);
     }
@@ -196,6 +216,23 @@ void validate_control_bounds(const Node& child, Rect bounds, unsigned dpi) {
 
 void position_control(Node& node, Rect bounds, unsigned dpi) {
     auto pixels = control_pixels(node, bounds, dpi);
+    if (node.drop_down_rows) {
+        // 折叠区的原生边距随主题变化。以当前外框减选择区得到实际差值，避免硬编码边框。
+        RECT outer{};
+        const auto window = hwnd(node);
+        const auto field = SendMessageW(window, CB_GETITEMHEIGHT, static_cast<WPARAM>(-1), 0);
+        const auto row = SendMessageW(window, CB_GETITEMHEIGHT, 0, 0);
+        if (field <= 0 || !GetWindowRect(window, &outer)) {
+            throw UIError(Error::native_failure, "combo metrics");
+        }
+        const auto border = (std::max<LRESULT>)(0, outer.bottom - outer.top - field);
+        const auto collapsed = pixels.size.height - row * node.drop_down_rows - 2 * GetSystemMetrics(SM_CYBORDER);
+        const auto desired = (std::max)(row, collapsed - border);
+        if (desired != field && SendMessageW(window, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), desired) == CB_ERR) {
+            throw UIError(Error::native_failure, "CB_SETITEMHEIGHT");
+        }
+        pixels.size.height += static_cast<int>(desired + border - collapsed);
+    }
     if (auto parent = find(node.parent); parent && parent->scrollable) {
         // 所有子窗口减去同一个物理偏移，保持分数 DPI 下相邻控件的公共边界。
         const auto shift = (std::int64_t{scroll_offset(*parent)} * dpi + 48) / 96;
@@ -222,6 +259,9 @@ LRESULT CALLBACK control_proc(HWND window, UINT msg, WPARAM first, LPARAM second
             }
             if (node && !node->destroying && node->button_paint && hwnd(*node) == window) {
                 return button_message(*node, msg, first, second);
+            }
+            if (node && !node->destroying && node->control_paint && hwnd(*node) == window) {
+                return control_paint_message(*node, msg, first, second);
             }
         } catch (...) {
             capture_exception();
@@ -311,6 +351,9 @@ void create_control(Node& node, const std::string& text) {
     case Kind::ComboBox:
         class_name = L"COMBOBOX";
         style |= CBS_DROPDOWNLIST | WS_VSCROLL;
+        if (node.drop_down_rows) {
+            style |= CBS_NOINTEGRALHEIGHT;
+        }
         break;
     case Kind::ListBox:
         class_name = L"LISTBOX";
@@ -344,6 +387,9 @@ void create_control(Node& node, const std::string& text) {
             throw UIError(Error::creation_failed, "SetWindowSubclass");
         }
         const auto dpi = window_dpi(hwnd(*parent));
+        if (parent->control_theme) {
+            apply_control_theme(node, true);
+        }
         apply_font(node, dpi);
         position_control(node, node.bounds, dpi);
         if (node.kind == Kind::ComboBox || node.kind == Kind::ListBox) {

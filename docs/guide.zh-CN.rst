@@ -413,6 +413,24 @@ GTK 下拉框会额外显示一个空白占位行。设置 ``text(value)`` 会�
 例如 ``ui::ButtonOptions options{.text = "保存", .size = {120, 40}};``。
 完整配置字段见源码或安装前缀下的 ``include/nina/core/types.h``。
 
+切换语言时，可用 ``ui::set_items(phase, {"Ready", "Working", "Done"})`` 一次替换，
+或用 ``ui::set_item_text(phase, 1, "处理中")`` 修改一项。下拉框和列表框都保留原生控件、
+事件与仍有效的选中索引。索引超出新列表时清空选择。程序修改不发送 ``on_change``，
+关联的进度条需主动刷新。``ui::get_items(phase)`` 返回独立副本。
+
+在 Windows 上，创建下拉框之前设置 ``choices.drop_down_rows = 6`` 和
+``choices.size.height = 32``，即可分别请求六行弹层和 32 逻辑像素的折叠高度。
+字体过大时至少保留一行，屏幕空间不足时系统可缩短弹层。行数为零沿用默认尺寸策略。
+``ui::get_message_font(window)`` 的 ``font`` 可传给画布，``height``、``ascent``、
+``descent`` 以逻辑像素计。跨屏后重新查询，控件字体由库重设。
+
+``ui::set_control_theme(window, ui::ControlTheme{{32, 34, 38}, {245, 245, 245}, {160, 160, 160}})``
+设置原生底色、前景色和禁用色。末尾可选 ``font``，默认使用系统消息字体。
+传入 ``std::nullopt`` 恢复系统外观。窗口背景仍由自己的画布负责。下拉框、滑块、复选框、
+文本框的 ``on_paint`` 接收 ``Canvas&`` 和 ``const ControlPaint&``，用 GDI 在原生客户区上
+叠加不透明装饰。不要遮挡文字、光标或焦点框。边框、选中行、禁用文字和弹层仍由系统绘制，
+系统可能覆盖部分颜色。GTK 对主题、消息字体、输入控件叠加绘制和非零弹层行数报告 ``unsupported``。
+
 在菜单和按钮之间共享命令
 ----------------------------------
 

@@ -25,10 +25,14 @@ void set_visible(Node&, bool) { unavailable(); }
 void set_enabled(Node&, bool) { unavailable(); }
 void set_value(Node&, int) { unavailable(); }
 int get_value(Node&) { unavailable(); }
+void replace_items(Node&, const std::vector<std::string>&, int) { unavailable(); }
 void redraw(Node&) { unavailable(); }
 void redraw(Node&, Rect) { unavailable(); }
 void set_backend(Node&, GraphicsBackend) { unavailable(); }
 void set_button_paint(Node&, bool) { unavailable(); }
+void set_control_theme(Node&, std::optional<ControlTheme>) { unavailable(); }
+FontMetrics message_font(const Node&) { unavailable(); }
+void set_control_paint(Node&, std::function<void(Canvas&, const ControlPaint&)>) { unavailable(); }
 void set_draggable(Node&, bool) { unavailable(); }
 void set_file_drop(Node&, bool) { unavailable(); }
 void set_clipboard(const std::string&) { unavailable(); }

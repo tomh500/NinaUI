@@ -19,6 +19,17 @@ public:
     /// @brief 使用聚合配置创建窗口，失败时抛出 UIError。
     explicit Window(const WindowOptions& options) : Owner(create(options)) {}
 
+    /// @brief 更换本窗口的原生控件主题，传 std::nullopt 恢复系统外观。当前仅 Win32 支持。
+    Window& control_theme(std::optional<ControlTheme> theme) {
+        detail::platform::set_control_theme(*record(), std::move(theme));
+        return *this;
+    }
+
+    /// @brief 按所在显示器的 DPI 读取系统消息字体与基线。当前仅 Win32 支持。
+    FontMetrics message_font() const {
+        return detail::platform::message_font(*record());
+    }
+
     /// @brief 读取窗口标题的 UTF-8 副本。
     std::string title() const {
         return detail::platform::get_text(*record());
@@ -186,10 +197,21 @@ private:
         node.bounds.size = options.size;
         node.resizable = options.resizable;
         node.scrollable = options.scrollable;
+        node.control_theme = options.control_theme;
         node.backend = options.backend;
         return detail::create_node(std::move(node), options.title);
     }
 };
+
+/// @brief 更新窗口的原生控件主题，传 std::nullopt 恢复系统外观。
+inline void set_control_theme(Window& window, std::optional<ControlTheme> theme) {
+    window.control_theme(std::move(theme));
+}
+
+/// @brief 读取窗口所在显示器的系统消息字体和度量。
+inline FontMetrics get_message_font(const Window& window) {
+    return window.message_font();
+}
 
 /// @brief 用标题和可选尺寸创建窗口。
 inline Window create_window(std::string title, Size size = {800, 600}) {

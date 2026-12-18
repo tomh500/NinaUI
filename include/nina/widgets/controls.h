@@ -188,6 +188,32 @@ private:
         }
     };
 
+protected:
+    void replace_items(std::vector<std::string> items) {
+        auto node = record();
+        if (items.size() > INT32_MAX || node->updating) {
+            throw UIError(Error::invalid_argument, "set_items");
+        }
+        if (items == node->items) {
+            return;
+        }
+        Update guard(*node);
+        const int selected = detail::platform::get_value(*node);
+        detail::platform::replace_items(*node, items, selected < static_cast<int>(items.size()) ? selected : -1);
+        node->items.swap(items);
+    }
+
+    void rename_item(int index, std::string text) {
+        auto node = record();
+        if (index < 0 || index >= static_cast<int>(node->items.size())) {
+            throw UIError(Error::invalid_argument, "set_item_text");
+        }
+        auto items = node->items;
+        items[index] = std::move(text);
+        replace_items(std::move(items));
+    }
+
+private:
     static std::uint64_t create(Window& parent, detail::Kind kind, const WidgetOptions& options) {
         using detail::Kind;
         auto window = detail::Access::node(parent);
@@ -203,6 +229,10 @@ private:
         node.enabled = options.enabled;
         node.visible = options.visible;
         node.multiline = options.multiline;
+        if (options.drop_down_rows < 0 || (options.drop_down_rows && kind != Kind::ComboBox)) {
+            throw UIError(Error::invalid_argument, "drop_down_rows");
+        }
+        node.drop_down_rows = options.drop_down_rows;
         node.items = options.items;
         if ((kind == Kind::ComboBox || kind == Kind::ListBox) && node.items.empty() && !options.text.empty()) {
             node.items.push_back(options.text);
@@ -234,6 +264,13 @@ public:
     using Widget::visible;
     using Widget::enabled;
     using Widget::value;
+
+    /// @brief 在 Win32 输入控件原生绘制后叠加装饰，传空函数移除。画布使用 GDI。
+    /// @note 支持下拉框、滑块、复选框、文本框。系统仍绘制输入内容、边框和焦点。
+    Derived& on_paint(std::function<void(Canvas&, const ControlPaint&)> callback) {
+        detail::platform::set_control_paint(*record(), keep_callback(std::move(callback)));
+        return static_cast<Derived&>(*this);
+    }
 
     /// @copydoc Widget::draggable(bool)
     Derived& draggable(bool enable) {
@@ -464,7 +501,35 @@ public:
     /// @brief 以 UTF-8 文本创建下拉选择框。
     ComboBox(Window& parent, std::string text)
         : ComboBox(parent, with_text(std::move(text))) {}
+
+    /// @brief 读取全部选项的 UTF-8 副本。
+    std::vector<std::string> items() const { return record()->items; }
+
+    /// @brief 原地替换选项，保留有效的选中索引，否则清空选择。不触发 on_change。
+    ComboBox& items(std::vector<std::string> values) {
+        replace_items(std::move(values));
+        return *this;
+    }
+
+    /// @brief 修改从零开始的指定项，不触发 on_change。越界时抛出 UIError。
+    ComboBox& item_text(int index, std::string text) {
+        rename_item(index, std::move(text));
+        return *this;
+    }
 };
+
+/// @brief 读取下拉框全部选项的副本。
+inline std::vector<std::string> get_items(const ComboBox& box) { return box.items(); }
+
+/// @brief 替换下拉框选项，保留仍有效的选中索引。
+inline void set_items(ComboBox& box, std::vector<std::string> values) {
+    box.items(std::move(values));
+}
+
+/// @brief 按索引修改下拉框选项文字。
+inline void set_item_text(ComboBox& box, int index, std::string text) {
+    box.item_text(index, std::move(text));
+}
 
 /// @brief 按配置创建下拉选择框。
 inline ComboBox create_combo_box(Window& parent, const WidgetOptions& options = {}) {
@@ -512,7 +577,35 @@ public:
     /// @brief 以 UTF-8 文本创建单选列表框。
     ListBox(Window& parent, std::string text)
         : ListBox(parent, with_text(std::move(text))) {}
+
+    /// @copydoc ComboBox::items() const
+    std::vector<std::string> items() const { return record()->items; }
+
+    /// @copydoc ComboBox::items(std::vector<std::string>)
+    ListBox& items(std::vector<std::string> values) {
+        replace_items(std::move(values));
+        return *this;
+    }
+
+    /// @copydoc ComboBox::item_text
+    ListBox& item_text(int index, std::string text) {
+        rename_item(index, std::move(text));
+        return *this;
+    }
 };
+
+/// @brief 读取列表全部选项的副本。
+inline std::vector<std::string> get_items(const ListBox& box) { return box.items(); }
+
+/// @brief 替换列表选项，保留仍有效的选中索引。
+inline void set_items(ListBox& box, std::vector<std::string> values) {
+    box.items(std::move(values));
+}
+
+/// @brief 按索引修改列表选项文字。
+inline void set_item_text(ListBox& box, int index, std::string text) {
+    box.item_text(index, std::move(text));
+}
 
 /// @brief 按配置创建单选列表框。
 inline ListBox create_list_box(Window& parent, const WidgetOptions& options = {}) {
@@ -668,6 +761,11 @@ inline void on_change(Widget& widget, std::function<void()> callback) {
 inline void on_paint(Button& button, std::function<void(Canvas&, const ButtonPaint&)> callback,
                      GraphicsBackend backend = GraphicsBackend::Auto) {
     button.on_paint(std::move(callback), backend);
+}
+
+/// @brief 在 Win32 下拉框、滑块、复选框或文本框上叠加装饰，传空函数移除。
+inline void on_paint(Widget& widget, std::function<void(Canvas&, const ControlPaint&)> callback) {
+    detail::platform::set_control_paint(*detail::Access::node(widget), detail::keep_callback(std::move(callback)));
 }
 
 /// @brief 请求系统重绘此按钮。

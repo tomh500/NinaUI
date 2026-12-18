@@ -48,6 +48,7 @@
         <ClCompile Include="..\src\windows\key.cpp" />
         <ClCompile Include="..\src\windows\menu.cpp" />
         <ClCompile Include="..\src\windows\scroll.cpp" />
+        <ClCompile Include="..\src\windows\theme.cpp" />
         <ClCompile Include="..\src\windows\win32.cpp" />
         <ClInclude Include="..\include\NinaUI" />
         <ClInclude Include="..\include\NinaUI.h" />

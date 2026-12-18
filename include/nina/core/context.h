@@ -72,6 +72,10 @@ struct Node {
     bool scrollable = false;
     int content_height = 0;
     bool multiline = false;
+    int drop_down_rows = 0;
+    std::optional<ControlTheme> control_theme;
+    std::shared_ptr<void> theme_brush;
+    std::function<void(Canvas&, const ControlPaint&)> control_paint;
     bool visible = false;
     bool enabled = true;
     bool updating = false;

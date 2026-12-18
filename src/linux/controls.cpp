@@ -157,6 +157,47 @@ void set_value(Node& node, int value) {
     }
 }
 
+void replace_items(Node& node, const std::vector<std::string>& items, int selected) {
+    for (const auto& text : items) {
+        check_utf8(text);
+    }
+    if (node.kind == Kind::ComboBox) {
+        auto* model = gtk_drop_down_get_model(GTK_DROP_DOWN(node.handle));
+        std::vector<const char*> strings;
+        strings.reserve(items.size() + 1);
+        for (const auto& text : items) {
+            strings.push_back(text.c_str());
+        }
+        strings.push_back(nullptr);
+        // 保留索引 0 的空白占位和原有模型，避免重建下拉框时丢失焦点。
+        gtk_string_list_splice(GTK_STRING_LIST(model), 1, static_cast<guint>(node.items.size()), strings.data());
+    } else {
+        auto* list = GTK_LIST_BOX(node.handle);
+        const int count = static_cast<int>(items.size());
+        const int old_count = static_cast<int>(node.items.size());
+        // 原有行上的焦点属于行本身。仅更新其标签，缩短列表时才移除尾部。
+        for (int i = 0; i < count; ++i) {
+            if (i < old_count) {
+                auto* row = gtk_list_box_get_row_at_index(list, i);
+                gtk_label_set_text(GTK_LABEL(gtk_list_box_row_get_child(row)), items[i].c_str());
+            } else {
+                auto* label = gtk_label_new(items[i].c_str());
+                gtk_label_set_xalign(GTK_LABEL(label), 0);
+                gtk_list_box_append(list, label);
+            }
+        }
+        for (int i = old_count; i > count; --i) {
+            auto* row = GTK_WIDGET(gtk_list_box_get_row_at_index(list, i - 1));
+            if (gtk_widget_has_focus(row)) {
+                gtk_widget_grab_focus(count ? GTK_WIDGET(gtk_list_box_get_row_at_index(list, count - 1))
+                                            : GTK_WIDGET(list));
+            }
+            gtk_list_box_remove(list, row);
+        }
+    }
+    set_value(node, selected);
+}
+
 void set_text(Node& node, const std::string& text) {
     check_utf8(text);
     switch (node.kind) {

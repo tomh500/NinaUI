@@ -2,6 +2,7 @@
 
 #include "../compat/config.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,41 @@ struct Id {
     std::uint64_t value = 0;
 };
 
+/// @brief 文本在绘制矩形中的布局。Center 用于水平和垂直居中的单行文字。
+enum class TextAlign { Start, Center };
+
+/// @brief 文字样式，字号以逻辑像素计。
+struct FontOptions {
+    std::string family = "Sans";
+    float size = 16;
+    bool bold = false;
+    TextAlign align = TextAlign::Start;
+};
+
+/// @brief 系统消息字体和逻辑像素度量。ascent 为行顶到基线的距离。
+struct FontMetrics {
+    FontOptions font;
+    int height;
+    int ascent;
+    int descent;
+};
+
+/// @brief Win32 原生输入控件的底色与文字色，均须不透明。字体留空时跟随系统消息字体。
+struct ControlTheme {
+    Color background = colors::white;
+    Color foreground = colors::black;
+    Color disabled{128, 128, 128};
+    std::optional<FontOptions> font{};
+};
+
+/// @brief 原生控件绘制结束时的状态。bounds 为本控件的逻辑客户区。
+struct ControlPaint {
+    Rect bounds;
+    bool hovered;
+    bool focused;
+    bool enabled;
+};
+
 /// @brief 窗口客户区、标题与绘制选项，默认隐藏。
 struct WindowOptions {
     std::string title = "NinaUI";
@@ -71,6 +107,8 @@ struct WindowOptions {
     Id id{};
     /// @brief 允许布局超出客户区时纵向滚动。菜单和窗口绘图保持固定。
     bool scrollable = false;
+    /// @brief 可选的原生控件主题。当前仅 Win32 支持。
+    std::optional<ControlTheme> control_theme{};
 };
 
 /// @brief 通用控件初值。items 用于列表，group 用于单选框，范围用于滑块和进度条。
@@ -86,21 +124,12 @@ struct WidgetOptions {
     int minimum = 0;
     int maximum = 100;
     std::string group{};
+    /// @brief Win32 下拉框弹层最多显示的行数。正值同时按 size.height 调整折叠高度，零沿用系统外观。
+    int drop_down_rows = 0;
 };
 
 /// @brief 按钮使用与其他控件相同的聚合配置。
 using ButtonOptions = WidgetOptions;
-
-/// @brief 文本在绘制矩形中的布局。Center 用于水平和垂直居中的单行文字。
-enum class TextAlign { Start, Center };
-
-/// @brief 文字样式，字号以逻辑像素计。
-struct FontOptions {
-    std::string family = "Sans";
-    float size = 16;
-    bool bold = false;
-    TextAlign align = TextAlign::Start;
-};
 
 /// @brief 当前平台是否编入该引擎。设备是否可用以创建结果为准。
 inline constexpr bool supports(GraphicsBackend backend) noexcept {

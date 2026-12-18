@@ -41,9 +41,10 @@ elseif(WIN32)
     endif()
     target_sources(nina_native PRIVATE src/windows/win32.cpp src/windows/controls.cpp
                    src/windows/button.cpp src/windows/menu.cpp src/windows/drag.cpp src/windows/key.cpp
-                   src/windows/extras.cpp src/windows/graphics.cpp src/windows/drop.cpp src/windows/scroll.cpp)
+                   src/windows/extras.cpp src/windows/graphics.cpp src/windows/drop.cpp src/windows/scroll.cpp
+                   src/windows/theme.cpp)
     target_link_libraries(nina_native PRIVATE user32 shell32 comctl32 comdlg32 gdi32 msimg32 gdiplus d2d1
-                          dwrite windowscodecs ole32 advapi32)
+                          dwrite windowscodecs ole32 advapi32 uxtheme)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(NINA_GTK REQUIRED IMPORTED_TARGET gtk4>=4.10 cairo pangocairo)

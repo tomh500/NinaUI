@@ -37,6 +37,7 @@
         <ClCompile Include="..\src\windows\key.cpp"><Filter>Windows</Filter></ClCompile>
         <ClCompile Include="..\src\windows\menu.cpp"><Filter>Windows</Filter></ClCompile>
         <ClCompile Include="..\src\windows\scroll.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\theme.cpp"><Filter>Windows</Filter></ClCompile>
         <ClCompile Include="..\src\windows\win32.cpp"><Filter>Windows</Filter></ClCompile>
     </ItemGroup>
 </Project>

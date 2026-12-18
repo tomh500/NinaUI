@@ -183,6 +183,18 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
             return DefWindowProcW(window, msg, first, second);
         }
         switch (msg) {
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLORLISTBOX:
+            if (current->control_theme) {
+                const auto brush = control_color(*current, reinterpret_cast<HDC>(first),
+                                                reinterpret_cast<HWND>(second));
+                if (brush) {
+                    return brush;
+                }
+            }
+            break;
         case WM_CLOSE:
             dispatch(token, Event::Close);
             return 0;
@@ -455,6 +467,9 @@ void create(Node& node, const std::string& text) {
     try {
         set_bounds(node, requested);
         set_backend(node, node.backend);
+        if (node.control_theme) {
+            set_control_theme(node, node.control_theme);
+        }
         if (!node.enabled) {
             set_enabled(node, false);
         }

@@ -41,6 +41,7 @@ struct Painter {
 
 inline void paint(Node&, Painter&);
 inline void paint_button(Node&, Painter&, ButtonPaint);
+void paint_control(Node&, Painter&, const ControlPaint&);
 } // namespace detail
 
 /// @brief on_paint 的临时绘图上下文。仅可在此次 UI 线程回调内使用，禁止保存引用。
@@ -223,6 +224,7 @@ public:
 private:
     friend void detail::paint(detail::Node&, detail::Painter&);
     friend void detail::paint_button(detail::Node&, detail::Painter&, ButtonPaint);
+    friend void detail::paint_control(detail::Node&, detail::Painter&, const ControlPaint&);
     explicit Canvas(detail::Painter& painter) : painter_(painter) {}
 
     // 正常返回时由 finish 报告原生恢复错误。用户回调抛异常时保留最初的异常。

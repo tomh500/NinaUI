@@ -6,6 +6,18 @@
 
 namespace NinaUI::detail::platform {
 
+void set_control_theme(Node&, std::optional<ControlTheme>) {
+    throw UIError(Error::unsupported, "control_theme");
+}
+
+FontMetrics message_font(const Node&) {
+    throw UIError(Error::unsupported, "message_font");
+}
+
+void set_control_paint(Node&, std::function<void(Canvas&, const ControlPaint&)>) {
+    throw UIError(Error::unsupported, "control_paint");
+}
+
 void check_utf8(const std::string& text) {
     if (!g_utf8_validate(text.data(), static_cast<gssize>(text.size()), nullptr)) {
         throw UIError(Error::invalid_argument, "UTF-8");
@@ -299,6 +311,9 @@ void destroy(Node& node) {
 
 namespace NinaUI::detail::platform {
 void create(Node& node, const std::string& text) {
+    if (node.control_theme || node.drop_down_rows) {
+        throw UIError(Error::unsupported, node.control_theme ? "control_theme" : "drop_down_rows");
+    }
     check_utf8(text);
     for (const auto& item : node.items) {
         check_utf8(item);
