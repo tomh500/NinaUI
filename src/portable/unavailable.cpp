@@ -26,6 +26,7 @@ void set_enabled(Node&, bool) { unavailable(); }
 void set_value(Node&, int) { unavailable(); }
 int get_value(Node&) { unavailable(); }
 void redraw(Node&) { unavailable(); }
+void redraw(Node&, Rect) { unavailable(); }
 void set_backend(Node&, GraphicsBackend) { unavailable(); }
 void set_button_paint(Node&, bool) { unavailable(); }
 void set_draggable(Node&, bool) { unavailable(); }

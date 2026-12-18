@@ -48,4 +48,5 @@ namespace NinaUI::detail::graphics {
 std::wstring font_family(const FontOptions& font);
 void select_backend(Node& node, GraphicsBackend requested);
 void render(Node& node, HDC dc, unsigned dpi);
+void render_buffered(Node& node, HDC target, const RECT* update = nullptr);
 } // namespace NinaUI::detail::graphics

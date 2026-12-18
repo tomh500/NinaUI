@@ -85,4 +85,64 @@ void render(Node& node, HDC dc, unsigned dpi) {
     }
 }
 
+// 位图必须先从内存 DC 中换出才能释放，回调抛出异常时也遵守这个顺序。
+struct PaintBuffer {
+    HDC dc;
+    HBITMAP bitmap;
+    HGDIOBJ previous;
+
+    PaintBuffer(HDC target, int width, int height)
+        : dc(CreateCompatibleDC(target)),
+          bitmap(CreateCompatibleBitmap(target, width, height)),
+          previous(dc && bitmap ? SelectObject(dc, bitmap) : nullptr) {}
+
+    PaintBuffer(const PaintBuffer&) = delete;
+    PaintBuffer& operator=(const PaintBuffer&) = delete;
+
+    ~PaintBuffer() {
+        if (previous) {
+            SelectObject(dc, previous);
+        }
+        if (bitmap) {
+            DeleteObject(bitmap);
+        }
+        if (dc) {
+            DeleteDC(dc);
+        }
+    }
+};
+
+void render_buffered(Node& node, HDC target, const RECT* update) {
+    const auto state = std::static_pointer_cast<DrawingState>(node.drawing);
+    // 嵌套消息循环中 render 会跳过绘制，不能把只有背景色的位图提交出去。
+    if (state && state->painting) {
+        return;
+    }
+    const auto window = platform::hwnd(node);
+    const auto dpi = platform::window_dpi(window);
+    if (node.backend == GraphicsBackend::Direct2D) {
+        render(node, target, dpi);
+        return;
+    }
+    RECT client{};
+    if (!GetClientRect(window, &client)) {
+        throw UIError(Error::native_failure, "GetClientRect");
+    }
+    RECT area = client;
+    if ((update && !IntersectRect(&area, &client, update)) || IsRectEmpty(&area)) {
+        return;
+    }
+    // 保持窗口原点和完整画布坐标。目标 DC 的系统裁剪区还会排除子窗口和无效区之间的空隙。
+    PaintBuffer buffer(target, client.right, client.bottom);
+    if (!buffer.previous || !FillRect(buffer.dc, &area, GetSysColorBrush(COLOR_WINDOW))) {
+        throw UIError(Error::native_failure, "paint bitmap");
+    }
+    render(node, buffer.dc, dpi);
+    if (!node.destroying && node.handle == window && node.drawing == state &&
+        !BitBlt(target, area.left, area.top, area.right - area.left, area.bottom - area.top,
+                buffer.dc, area.left, area.top, SRCCOPY)) {
+        throw UIError(Error::native_failure, "BitBlt");
+    }
+}
+
 } // namespace NinaUI::detail::graphics

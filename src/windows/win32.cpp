@@ -227,13 +227,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
                 return 0;
             }
             break;
+        case WM_ERASEBKGND:
+            // 自绘窗口在离屏目标上填充背景，不能提前把系统底色显示给用户。
+            if (current->paint) {
+                return TRUE;
+            }
+            break;
         case WM_PAINT:
             if (current->paint) {
                 PaintScope paint{window};
                 if (!paint.dc) {
                     throw UIError(Error::native_failure, "BeginPaint");
                 }
-                graphics::render(*current, paint.dc, window_dpi(window));
+                graphics::render_buffered(*current, paint.dc, &paint.info.rcPaint);
                 return 0;
             }
             break;
@@ -342,7 +348,28 @@ void run() {
 }
 
 void redraw(Node& node) {
-    if (!InvalidateRect(hwnd(node), nullptr, TRUE)) {
+    if (!InvalidateRect(hwnd(node), nullptr, node.paint ? FALSE : TRUE)) {
+        throw UIError(Error::native_failure, "InvalidateRect");
+    }
+}
+
+void redraw(Node& node, Rect area) {
+    const auto window = hwnd(node);
+    RECT client{};
+    if (!GetClientRect(window, &client)) {
+        throw UIError(Error::native_failure, "GetClientRect");
+    }
+    // 先扩宽再加，分数 DPI 下起点向下、终点向上取整，避免漏掉边缘像素。
+    const std::int64_t dpi = window_dpi(window);
+    const auto edge = [dpi](std::int64_t value, LONG limit, int bias) {
+        const auto pixels = (std::max<std::int64_t>(0, value) * dpi + bias) / 96;
+        return static_cast<LONG>(std::min<std::int64_t>(pixels, limit));
+    };
+    const std::int64_t x = area.position.x;
+    const std::int64_t y = area.position.y;
+    RECT dirty{edge(x, client.right, 0), edge(y, client.bottom, 0),
+               edge(x + area.size.width, client.right, 95), edge(y + area.size.height, client.bottom, 95)};
+    if (!IsRectEmpty(&dirty) && !InvalidateRect(window, &dirty, node.paint ? FALSE : TRUE)) {
         throw UIError(Error::native_failure, "InvalidateRect");
     }
 }

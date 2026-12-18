@@ -51,6 +51,11 @@ void redraw(Node& node) {
     }
 }
 
+void redraw(Node& node, Rect) {
+    // GTK 4 按控件排队，沿用绘制回调中的延迟调度。
+    redraw(node);
+}
+
 void set_backend(Node& node, GraphicsBackend backend) {
     if (!supports(backend)) {
         throw UIError(Error::unsupported, "backend");

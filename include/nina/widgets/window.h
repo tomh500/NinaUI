@@ -134,6 +134,15 @@ public:
         detail::platform::redraw(*record());
     }
 
+    /// @brief 按客户区逻辑像素请求重绘，宽高非正时忽略。
+    /// @note 系统可合并或扩大区域。GTK 4 和 Direct2D 仍绘制整帧，回调应能绘制完整客户区。
+    void redraw(Rect area) {
+        auto node = record();
+        if (area.size.width > 0 && area.size.height > 0) {
+            detail::platform::redraw(*node, area);
+        }
+    }
+
     /// @brief 设置重绘回调。画布只在本次调用期间有效，传空函数注销。
     Window& on_paint(std::function<void(Canvas&)> callback) {
         record()->paint = detail::keep_callback(std::move(callback));
@@ -302,6 +311,11 @@ inline void set_backend(Window& window, GraphicsBackend backend) {
 /// @brief 请求系统重绘窗口客户区。
 inline void redraw(Window& window) {
     window.redraw();
+}
+
+/// @brief 请求重绘客户区逻辑矩形，平台可扩大重绘范围。
+inline void redraw(Window& window, Rect area) {
+    window.redraw(area);
 }
 
 /// @brief 注册窗口绘制回调，传空函数注销。画布只在回调内有效。

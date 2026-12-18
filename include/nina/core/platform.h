@@ -20,6 +20,7 @@ void set_enabled(Node& node, bool enabled);
 void set_value(Node& node, int value);
 int get_value(Node& node);
 void redraw(Node& node);
+void redraw(Node& node, Rect area);
 void set_backend(Node& node, GraphicsBackend backend);
 void set_button_paint(Node& node, bool enabled);
 void set_draggable(Node& node, bool enabled);

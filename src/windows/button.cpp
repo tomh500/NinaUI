@@ -25,56 +25,6 @@ ButtonPaint snapshot(Node& node, Canvas& canvas) {
             GetFocus() == window, IsWindowEnabled(window) != FALSE, node.backend};
 }
 
-// GDI 和 GDI+ 画进临时位图，完成整帧后才提交，避免用户看到背景擦除和文字分次出现。
-// Direct2D 自带 HWND 渲染目标，直接向同一个按钮提交，无需再复制一次。
-struct Buffer {
-    HDC dc;
-    HBITMAP bitmap;
-    HGDIOBJ previous;
-
-    Buffer(HDC target, int width, int height)
-        : dc(CreateCompatibleDC(target)),
-          bitmap(CreateCompatibleBitmap(target, width, height)),
-          previous(dc && bitmap ? SelectObject(dc, bitmap) : nullptr) {}
-
-    ~Buffer() {
-        if (previous) {
-            SelectObject(dc, previous);
-        }
-        if (bitmap) {
-            DeleteObject(bitmap);
-        }
-        if (dc) {
-            DeleteDC(dc);
-        }
-    }
-};
-
-void draw_button(Node& node, HDC target) {
-    const auto window = hwnd(node);
-    const unsigned dpi = window_dpi(window);
-    if (node.backend == GraphicsBackend::Direct2D) {
-        graphics::render(node, target, dpi);
-        return;
-    }
-    RECT client{};
-    if (!GetClientRect(window, &client)) {
-        throw UIError(Error::native_failure, "GetClientRect");
-    }
-    if (!client.right || !client.bottom) {
-        return;
-    }
-    Buffer buffer(target, client.right, client.bottom);
-    if (!buffer.previous || !FillRect(buffer.dc, &client, GetSysColorBrush(COLOR_WINDOW))) {
-        throw UIError(Error::native_failure, "button bitmap");
-    }
-    graphics::render(node, buffer.dc, dpi);
-    if (!node.destroying && node.handle && !BitBlt(target, 0, 0, client.right, client.bottom,
-                                                  buffer.dc, 0, 0, SRCCOPY)) {
-        throw UIError(Error::native_failure, "button BitBlt");
-    }
-}
-
 struct UpdateRegion {
     HWND window;
     PAINTSTRUCT info{};
@@ -118,12 +68,12 @@ LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second) {
         if (!update.dc) {
             throw UIError(Error::native_failure, "BeginPaint");
         }
-        draw_button(node, update.dc);
+        graphics::render_buffered(node, update.dc, &update.info.rcPaint);
         return 0;
     }
     case WM_PRINTCLIENT:
         if (first && node.backend != GraphicsBackend::Direct2D) {
-            draw_button(node, reinterpret_cast<HDC>(first));
+            graphics::render_buffered(node, reinterpret_cast<HDC>(first));
             return 0;
         }
         break;
