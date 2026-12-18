@@ -129,6 +129,9 @@ void exercise(ui::Application& app, Backend backend) {
         canvas.font({"Sans", 14, false, ui::TextAlign::Center}).draw_text(state.bounds, state.text,
                                                                        ui::colors::white);
         if (++frames < 3) {
+            check(canvas.frame_time() == ui::frame_time(canvas), "unstable paint timestamp");
+            canvas.request_frame(ui::FrameClock::Display);
+            ui::cancel_frame(canvas);
             canvas.request_frame();
             canvas.request_frame();
         } else {

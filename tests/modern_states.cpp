@@ -111,6 +111,20 @@ void exercise(ui::Application& app, ui::Window& window, Style style, bool motion
     }
     button.on_paint({});
     check(node->handle == handle && !node->button_paint && !node->frame_timer, "restore native button");
+    if (motion) {
+        theme.frame_clock = ui::FrameClock::Display;
+        ui::modern::apply(button, style, theme);
+        state.hovered = false;
+        draw();
+        state.hovered = true;
+        draw();
+        const auto request = node->display_frame;
+        check(request && !node->frame_timer, "display request not scheduled");
+        ui::detail::schedule_frame(*node, ui::FrameClock::Display);
+        check(request == node->display_frame, "display request not coalesced");
+        ui::cancel_frame(button);
+        check(!node->display_frame && !node->frame_timer, "display request not cancelled");
+    }
 }
 } // namespace
 

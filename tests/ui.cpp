@@ -136,6 +136,25 @@ void list_creation_rollback(ui::Window& window) {
     options.text = "二";
     List replacement(window, options);
     check(replacement.value() == 1 && replacement.text() == options.text, "list ID reuse");
+    const auto handle = ui::native::handle(replacement);
+    int changes = 0;
+    replacement.on_change([&] { ++changes; });
+    ui::set_items(replacement, {"One", "Two", "Three"});
+    check(replacement.value() == 1 && replacement.text() == "Two", "selection after translation");
+    ui::set_item_text(replacement, 1, "一");
+    check(replacement.text() == "一" && ui::get_items(replacement).at(2) == "Three", "rename");
+    const auto before = replacement.items();
+    expect(ui::Error::invalid_argument, [&] { replacement.item_text(-1, "bad"); });
+    expect(ui::Error::invalid_argument, [&] { replacement.item_text(3, "bad"); });
+    expect(ui::Error::invalid_argument, [&] { replacement.items({"OK", std::string("a\0b", 3)}); });
+    check(replacement.items() == before && replacement.value() == 1, "invalid translation rollback");
+    replacement.items({"One"});
+    check(replacement.value() == -1 && replacement.text().empty(), "removed selection");
+    replacement.items({}).items({"A", "B"});
+    check(replacement.value() == -1 && !changes && ui::native::handle(replacement) == handle,
+          "item update replaced control or emitted change");
+    replacement.text("B");
+    check(replacement.value() == 1, "updated text lookup");
 }
 
 void controls() {
@@ -143,6 +162,27 @@ void controls() {
     ui::Window window("Controls", {400, 300});
     list_creation_rollback<ui::ComboBox>(window);
     list_creation_rollback<ui::ListBox>(window);
+    ui::WidgetOptions popup;
+    popup.items = {"A", "B", "C"};
+    popup.drop_down_rows = 2;
+    expect(ui::Error::invalid_argument, [&] { ui::ListBox invalid(window, popup); });
+#ifdef _WIN32
+    ui::ComboBox scaled(window, popup);
+    const auto native = static_cast<HWND>(ui::native::handle(scaled));
+    const auto metrics = ui::get_message_font(window);
+    check(metrics.height > 0 && metrics.ascent > 0 && !metrics.font.family.empty(), "message font");
+    ui::set_control_theme(window, ui::ControlTheme{{22, 25, 32}, {240, 244, 250}});
+    scaled.value(1).on_paint([](ui::Canvas&, const ui::ControlPaint&) {});
+    RECT rect{};
+    check(GetWindowRect(native, &rect) &&
+          rect.bottom - rect.top == MulDiv(popup.size.height, GetDpiForWindow(native), 96), "combo height");
+    scaled.on_paint({});
+    ui::set_control_theme(window, std::nullopt);
+    check(ui::native::handle(scaled) == native && scaled.value() == 1, "theme replaced control");
+#else
+    expect(ui::Error::unsupported, [&] { ui::ComboBox invalid(window, popup); });
+    expect(ui::Error::unsupported, [&] { ui::set_control_theme(window, ui::ControlTheme{}); });
+#endif
     ui::TextBox entry(window, "中文");
     int changes = 0;
     entry.on_change([&] { ++changes; });
