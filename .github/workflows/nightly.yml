@@ -57,7 +57,7 @@ jobs:
         run: |
           python scripts/package_msvc.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Rename-Item -LiteralPath build/NinaUI-1.0.1-msvc-x64.zip -NewName 'NinaUI-nightly-${{ needs.plan.outputs.stamp }}-msvc-${{ matrix.toolset }}-x64.zip'
+          Rename-Item -LiteralPath build/NinaUI-1.0.2-msvc-x64.zip -NewName 'NinaUI-nightly-${{ needs.plan.outputs.stamp }}-msvc-${{ matrix.toolset }}-x64.zip'
       - uses: actions/upload-artifact@v7
         with:
           name: nightly-${{ matrix.toolset }}

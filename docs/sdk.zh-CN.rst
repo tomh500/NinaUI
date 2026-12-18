@@ -1,4 +1,4 @@
-NinaUI 1.0.1 · Windows x64
+NinaUI 1.0.2 · Windows x64
 ================================
 
 将整个目录解压到本地。使用 Visual Studio 的 MSVC x64 工具集，在“属性管理器”中

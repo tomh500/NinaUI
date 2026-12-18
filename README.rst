@@ -8,7 +8,7 @@ C++17 / C++20 native desktop UI for Windows and Linux
 
 NinaUI lets a desktop application use native controls without including
 Windows or GTK headers. Strings are UTF-8. Layout uses logical pixels.
-NinaUI 1.0.1 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
+NinaUI 1.0.2 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
 See the `release notes <CHANGELOG.rst>`_ and `Chinese PDF guide <output/pdf/NinaUI-Guide-zh-CN.pdf>`_.
 
 Within ``1.X.Y``, X marks a major development iteration. Y covers fixes and
@@ -32,7 +32,7 @@ The native projects choose the installed MSVC toolset and enable
   ``Object`` and ``Configured`` implement the same counter as ``Procedural``.
 * ``Layout``, ``ModernDemo``, ``Controls``, ``Drawing``, ``Menus``, ``Drop`` and ``Drag`` are runnable
   desktop examples. ``NinaUI`` and ``NinaModern`` build static libraries.
-* ``ScrollView`` in the development tree shows a fixed sidebar and footer, a scrolling canvas
+* ``ScrollView`` shows a fixed sidebar and footer, a scrolling canvas
   with native inputs, and in-place language changes. Build it with the matching library sources.
 * Outputs live under ``build/vs/<toolset>/x64/stdcpp20/`` in
   ``include``, ``bin/<configuration>`` and ``lib/<configuration>``. Use

@@ -86,7 +86,7 @@ def main():
             target = sdk / source.relative_to(ROOT)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
-    package = BUILD / "NinaUI-1.0.1-msvc-x64.zip"
+    package = BUILD / "NinaUI-1.0.2-msvc-x64.zip"
     with ZipFile(staging / package.name, "w", compression=ZIP_DEFLATED) as archive:
         for source in sorted(sdk.rglob("*")):
             if source.is_file():
