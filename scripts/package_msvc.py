@@ -43,11 +43,11 @@ def verify_archive(path):
             for part in {value, value.replace("\\", "/")}:
                 if part.lower().encode(encoding) in data:
                     raise RuntimeError(f"Local machine or directory in {path.name}")
-    # 二进制校验和也可能碰巧有三个盘符前缀字节。要求紧随其后的是可读路径。
+    # 二进制校验和也可能碰巧含盘符前缀。排除紧随短片段的 DEL、C1 和解码错误，保留 NUL 结尾的短路径。
     for prefix, encoding in ((rb"[a-z]:[\\/]", "utf-8"), (rb"[a-z]\0:\0[\\/]\0", "utf-16le")):
         for match in re.finditer(prefix, data):
             tail = data[match.end():match.end() + 64].decode(encoding, errors="replace")
-            if re.match(r'[^<>:"|?*\x00-\x1f\ufffd]{3}', tail):
+            if re.match(r'[^<>:"|?*\x00-\x1f\x7f-\x9f\ufffd]{3}(?![\x7f-\x9f\ufffd])', tail):
                 raise RuntimeError(f"Absolute drive path in {path.name} at byte {match.start()}")
 
 
