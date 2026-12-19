@@ -26,8 +26,16 @@ void reposition(Node& window, ScrollState& state, int offset) {
     }
     struct Guard {
         ScrollState& state;
-        ~Guard() { state.moving = false; }
-    } guard{state};
+        Node& window;
+        ~Guard() {
+            state.moving = false;
+            // SWP_NOREDRAW 也抑制旧位置和边框的刷新。即使移动中断也要恢复整棵窗口树。
+            if (!window.destroying && window.handle) {
+                RedrawWindow(hwnd(window), nullptr, nullptr,
+                             RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+            }
+        }
+    } guard{state, window};
     state.moving = true;
     // 背景画布固定，逐个移动真实子窗口。原生通知可能销毁控件或再次请求滚动。
     do {
@@ -44,13 +52,10 @@ void reposition(Node& window, ScrollState& state, int offset) {
                 break;
             }
             if (auto child = find(token); child && child->handle && !child->destroying) {
-                position_control(*child, child->viewport.value_or(child->bounds), dpi);
+                position_control(*child, child->viewport.value_or(child->bounds), dpi, true);
             }
         }
     } while (!window.destroying && offset != state.offset);
-    if (window.paint && !window.destroying) {
-        redraw(window);
-    }
 }
 } // namespace
 

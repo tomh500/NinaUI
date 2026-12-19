@@ -8,7 +8,7 @@ C++17 / C++20 native desktop UI for Windows and Linux
 
 NinaUI lets a desktop application use native controls without including
 Windows or GTK headers. Strings are UTF-8. Layout uses logical pixels.
-NinaUI 1.0.2 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
+NinaUI 1.0.3 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
 See the `release notes <CHANGELOG.rst>`_ and `Chinese PDF guide <output/pdf/NinaUI-Guide-zh-CN.pdf>`_.
 
 Within ``1.X.Y``, X marks a major development iteration. Y covers fixes and

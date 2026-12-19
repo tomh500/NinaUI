@@ -37,7 +37,7 @@ void apply_control_theme(Node& node, bool enabled);
 LRESULT control_color(Node& window, HDC dc, HWND child);
 LRESULT control_paint_message(Node& node, UINT msg, WPARAM first, LPARAM second);
 void validate_control_bounds(const Node& child, Rect bounds, unsigned dpi);
-void position_control(Node& node, Rect bounds, unsigned dpi);
+void position_control(Node& node, Rect bounds, unsigned dpi, bool scrolling = false);
 void scroll_message(Node& window, UINT message, WPARAM first);
 void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first);
 void create_control(Node& node, const std::string& text);

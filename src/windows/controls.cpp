@@ -214,9 +214,9 @@ void validate_control_bounds(const Node& child, Rect bounds, unsigned dpi) {
     (void)control_pixels(child, bounds, dpi);
 }
 
-void position_control(Node& node, Rect bounds, unsigned dpi) {
+void position_control(Node& node, Rect bounds, unsigned dpi, bool scrolling) {
     auto pixels = control_pixels(node, bounds, dpi);
-    if (node.drop_down_rows) {
+    if (!scrolling && node.drop_down_rows) {
         // 折叠区的原生边距随主题变化。以当前外框减选择区得到实际差值，避免硬编码边框。
         RECT outer{};
         const auto window = hwnd(node);
@@ -238,8 +238,13 @@ void position_control(Node& node, Rect bounds, unsigned dpi) {
         const auto shift = (std::int64_t{scroll_offset(*parent)} * dpi + 48) / 96;
         pixels.position.y = static_cast<int>((std::max<std::int64_t>)(INT16_MIN, pixels.position.y - shift));
     }
+    UINT flags = SWP_NOACTIVATE | SWP_NOZORDER;
+    if (scrolling) {
+        // 滚动只改变位置。避免系统在相邻控件移动时复制尚未刷新的像素。
+        flags |= SWP_NOSIZE | SWP_NOCOPYBITS | SWP_NOREDRAW;
+    }
     if (!SetWindowPos(hwnd(node), nullptr, pixels.position.x, pixels.position.y,
-                      pixels.size.width, pixels.size.height, SWP_NOACTIVATE | SWP_NOZORDER)) {
+                      pixels.size.width, pixels.size.height, flags)) {
         throw UIError(Error::native_failure, "SetWindowPos");
     }
 }

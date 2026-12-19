@@ -91,11 +91,18 @@ LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second) {
             node.hovered = inside;
             InvalidateRect(window, nullptr, FALSE);
         }
+        // 自绘悬停不再启动系统按钮的热态动画。捕获时仍由系统跟踪按压状态。
+        if (GetCapture() != window) {
+            return 0;
+        }
         break;
     }
     case WM_MOUSELEAVE:
-        node.hovered = false;
-        break;
+        if (node.hovered) {
+            node.hovered = false;
+            InvalidateRect(window, nullptr, FALSE);
+        }
+        return 0;
     }
     // 点击、捕获、按键和焦点仍由系统按钮处理。它们可同步触发用户代码销毁窗口。
     const auto result = DefSubclassProc(window, msg, first, second);
@@ -103,7 +110,6 @@ LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second) {
         return result;
     }
     switch (msg) {
-    case WM_MOUSELEAVE:
     case WM_SETFOCUS:
     case WM_KILLFOCUS:
     case WM_SETTEXT:

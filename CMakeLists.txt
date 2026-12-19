@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(NinaUI VERSION 1.0.2 LANGUAGES CXX)
+project(NinaUI VERSION 1.0.3 LANGUAGES CXX)
 
 add_library(NinaUI INTERFACE)
 add_library(NinaUI::NinaUI ALIAS NinaUI)
