@@ -23,6 +23,10 @@ public:
     Window(Window& parent, Rect viewport, int content_height)
         : Owner(create_view(parent, viewport, content_height)) {}
 
+    /// @brief 创建无滚动条的子容器，坐标和子控件均相对于本容器。
+    Window(Window& parent, Rect viewport)
+        : Owner(create_view(parent, viewport, 0, false)) {}
+
     /// @brief 设置局部滚动视口在父窗口中的外框。顶层窗口不支持。
     Window& viewport(Rect bounds) {
         auto node = record();
@@ -249,7 +253,7 @@ private:
         return {point.x, static_cast<int>(y)};
     }
 
-    static std::uint64_t create_view(Window& parent, Rect viewport, int height) {
+    static std::uint64_t create_view(Window& parent, Rect viewport, int height, bool scrollable = true) {
         auto owner = parent.record();
         if (height < 0) {
             throw UIError(Error::invalid_argument, "content_height");
@@ -259,7 +263,7 @@ private:
         node.viewport = viewport;
         node.bounds = viewport;
         node.visible = true;
-        node.scrollable = true;
+        node.scrollable = scrollable;
         node.minimum_content_height = height;
         node.content_height = height;
         node.backend = owner->backend;

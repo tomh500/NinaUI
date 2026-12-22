@@ -39,29 +39,34 @@ void draw_sample(ui::Canvas& canvas, Backend backend) {
     canvas.font({"Sans", 15});
     canvas.draw_text({{52, 248}, {200, 30}}, opaque ? "不透明填充" : "半透明叠加", ink);
     canvas.draw_text({{353, 248}, {200, 30}}, "平移与缩放", ink);
-    canvas.save();
-    canvas.translate(410, 173);
-    const std::vector<ui::Point> diamond{{0, -65}, {98, 0}, {0, 65}, {-98, 0}};
-    for (int i = 0; i < 5; ++i) {
-        canvas.draw_polygon(diamond, i % 2 ? mint : blue);
-        canvas.scale(0.78f, 0.78f);
-    }
-    canvas.restore();
+    // 组合图形只创建一次，四个后端和之后的重绘共享同一份绘图函数。
+    static const ui::Drawing diamonds([
+        blue, mint, diamond = std::vector<ui::Point>{{0, -65}, {98, 0}, {0, 65}, {-98, 0}}
+    ](ui::Canvas& local) {
+        for (int i = 0; i < 5; ++i) {
+            ui::draw_polygon(local, diamond, i % 2 ? mint : blue);
+            ui::scale(local, 0.78f, 0.78f);
+        }
+    });
+    ui::with_state(canvas, [&](ui::Canvas& local) {
+        ui::translate(local, 410, 173);
+        ui::draw(local, diamonds);
+    });
 
     // 将曲线限制在图表内。恢复画布后，底下的图例仍能正常绘制。
     ui::Path area;
     area.move_to({0, 356}).cubic_to({125, 224}, {116, 414}, {260, 302});
     area.cubic_to({338, 244}, {422, 420}, {610, 270});
     area.line_to({610, 368}).line_to({0, 368}).close();
-    ui::save(canvas);
-    ui::clip_rect(canvas, {{30, 280}, {540, 76}});
-    if (ui::supports_gradient(backend)) {
-        ui::fill_path(canvas, area, ui::LinearGradient{{30, 0}, {570, 0}, blue, mint});
-    } else {
-        ui::fill_path(canvas, area, blue);
-    }
-    ui::draw_path(canvas, area, ink);
-    ui::restore(canvas);
+    ui::with_state(canvas, [&](ui::Canvas& local) {
+        ui::clip_rect(local, {{30, 280}, {540, 76}});
+        if (ui::supports_gradient(backend)) {
+            ui::fill_path(local, area, ui::LinearGradient{{30, 0}, {570, 0}, blue, mint});
+        } else {
+            ui::fill_path(local, area, blue);
+        }
+        ui::draw_path(local, area, ink);
+    });
     ui::draw_text(canvas, {{30, 362}, {540, 28}}, opaque ? "曲线路径 · 纯色" : "曲线路径 · 线性渐变", ink);
 }
 } // namespace

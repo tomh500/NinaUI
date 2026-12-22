@@ -204,6 +204,27 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
             return DefWindowProcW(window, msg, first, second);
         }
         switch (msg) {
+        case WM_CONTEXTMENU: {
+            bool handled = false;
+            const auto result = chrome_message(*current, msg, first, second, handled);
+            if (handled) { return result; }
+            break;
+        }
+        case WM_NOTIFY: {
+            const auto* header = reinterpret_cast<NMHDR*>(second);
+            if (!header) { break; }
+            std::shared_ptr<Node> source;
+            for (const auto& entry : nodes) {
+                if (!entry.second->destroying && entry.second->parent == token && hwnd(*entry.second) == header->hwndFrom) {
+                    source = entry.second;
+                    break;
+                }
+            }
+            if (source && (source->kind == Kind::VirtualList || source->kind == Kind::DatePicker)) {
+                return extra_notify(*source, reinterpret_cast<void*>(second));
+            }
+            return view_notification(*current, second);
+        }
         case WM_DISPLAYCHANGE:
             display_periods.clear();
             break;
@@ -305,7 +326,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
 }
 
 void init() {
-    INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX), ICC_BAR_CLASSES | ICC_PROGRESS_CLASS};
+    INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX), ICC_BAR_CLASSES | ICC_PROGRESS_CLASS |
+        ICC_TAB_CLASSES | ICC_TREEVIEW_CLASSES | ICC_LISTVIEW_CLASSES | ICC_DATE_CLASSES | ICC_UPDOWN_CLASS};
     if (!InitCommonControlsEx(&controls)) {
         throw UIError(Error::native_failure, "InitCommonControlsEx");
     }

@@ -913,8 +913,8 @@ Ubuntu 使用以下命令。
 按平台转换为 Win32 或 GTK 原生类型。只能在 UI 线程且对象有效时使用，释放由 NinaUI 负责。
 1.0 的公共控件集合、窗口、布局、菜单、绘图和系统服务可从公开头文件查阅；
 例如 ``include/nina/widgets/controls.h`` 包含所有控件及其自由函数。
-需要树形控件、表格、标签页、系统托盘、任意原生消息拦截等功能时，须通过应用自定义绘图
-或平台适配实现。目前公开接口没有这些组件。平台验证情况见
+开发分支新增的树形控件、表格、标签页和扩展输入见下文。系统托盘、任意原生消息拦截等功能
+仍须由平台适配实现。平台验证情况见
 `覆盖矩阵 <coverage.zh-CN.rst>`_。
 
 从示例继续学习
@@ -945,3 +945,102 @@ Ubuntu 使用以下命令。
 ``ctest --preset ubuntu-cpp17-release`` 运行测试。将预设名中的 ``17`` 换为 ``20``
 可使用 C++20，将 ``release`` 换为 ``debug`` 可调试。配置、构建和测试时使用同一预设。
 图形测试会短暂打开窗口。验证输入法、跨屏缩放和键盘焦点时，还应在目标桌面上手动操作示例。
+
+开发分支：绘图组合与工作台控件
+--------------------------------
+
+本节对应本地开发分支，已发布的 1.0.3 SDK 不包含这些新增接口。升级时须同时重建
+静态库和应用。示例 ``Workbench``（CMake 目标 ``workbench_demo``）把配置、树、表格、
+编辑区和文件索引组合在同一窗口；示例数据仅保存在本次会话中。
+
+复杂绘图可拆成普通函数，再用 ``Drawing`` 保存组合逻辑。``draw`` 使用本次画布的
+实际后端；``with_state`` 在正常返回和异常退出时恢复变换、裁剪、字体和线宽。
+构造 Drawing 不创建 GDI+ 对象，应用无需手动启动 GDI+ 或管理画笔。
+引用捕获的数据必须活到最后一次绘制；需要跨帧复用时优先按值捕获。
+
+.. code-block:: cpp
+
+    const ui::Drawing badge([](ui::Canvas& canvas) {
+        ui::fill_rounded_rect(canvas, {{0, 0}, {120, 36}}, 8, ui::Color{0, 95, 184});
+        ui::draw_text(canvas, {{8, 4}, {104, 28}}, "Ready", ui::colors::white);
+    });
+    ui::on_paint(window, [badge](ui::Canvas& canvas) {
+        ui::with_state(canvas, [&](ui::Canvas& local) {
+            ui::translate(local, 24, 24);
+            ui::draw(local, badge);
+        });
+    });
+
+``create_panel(window, bounds)`` 创建无滚动条的原生子容器。通过 ``get_content(panel)``
+为子控件提供父窗口，坐标和裁剪均独立。``create_splitter`` 创建左右或上下两个分区，
+``get_first(splitter)`` 和 ``get_second(splitter)`` 返回对应父窗口，``position`` 调整分隔位置。
+分栏支持鼠标拖动与方向键；分区中的内容仍使用现有布局系统。
+
+``create_tab_view`` 创建原生标签，``set_page(tabs, index, get_content(panel))`` 绑定业务页面。
+页面须为标签所属父窗口的子视口；页面对象由调用者持有，位置和尺寸也由调用者安排。
+选择、删除或解除绑定会同步页面显隐。程序设置选择不产生 ``on_change``。
+
+``create_table_view`` 接收 ``TableColumn`` 和 ``TableRows``；每行单元格数须匹配列数。
+``create_tree_view`` 接收 ``TreeItem{text, parent}``，根的 parent 为 -1，子节点引用较早
+节点的索引。两种控件都用 ``get_selection``、``set_selection`` 和 ``on_change``。
+GTK 首版表格和树使用仍可用但已弃用的 TreeView API，迁移 ColumnView/TreeListModel 留待后续。
+
+扩展控件与原生服务如下：
+
+* ``Switch`` 使用 ``get_checked/set_checked``；Windows 为原生二态按钮，GTK 为 GtkSwitch。
+* ``NumberBox`` 是带步进按钮的整数输入。范围来自 WidgetOptions；Windows 读取未完成
+  输入会报告参数错误，GTK 返回最近已提交值。
+* ``set_tooltip(widget, text)`` 设置悬停提示，空字符串清除提示。
+* ``ContextMenu`` 绑定窗口或控件的右键操作；``add_item`` 的回调在选择命令后执行。
+* ``Toolbar`` 从 WidgetOptions.items 创建命令，``on_item_click(toolbar, callback)`` 接收零基命令索引。
+  ``StatusBar`` 用 ``set_text`` 更新状态。布局位置由应用安排。
+* ``RichText`` 保留原生编辑、选择与撤销，通过 ``apply_style`` 和 ``TextSpan`` 为 UTF-8
+  字节范围设置文字色、粗体、斜体和下划线；范围端点必须在字符边界。
+* ``VirtualList`` 只为可见行创建绘图或视图对象，字符串数据仍保存在内存。
+* ``DatePicker`` 使用 YYYYMMDD 整数。Windows 是下拉日历，GTK 是内嵌日历。
+* ``choose_color`` 打开系统 RGB 颜色对话框，取消返回空值，透明度保留初始值。
+
+Native 和 Modern 共用同一套原生资源、事件和输入行为。只有需要现代外观时才链接
+``NinaUI::Modern`` 并包含 ``<NinaModern>``。``ThemeOptions`` 保存可复用的明暗配色，
+``set_theme`` 切换 Light、Dark 或 System；可配置主题色、字体、圆角、边框、阴影及动画。
+``modern::apply(window)`` 注册窗口，``modern::apply(button)`` 为按钮应用全局主题。
+System 模式需要应用定期调用 ``refresh_system_theme``；Modern 示例使用 500 毫秒 UI 定时器。
+窗口的自定义绘制回调可读取 ``modern::theme()`` 填充背景。
+
+按钮保留 Hover、Pressed、Disabled、Focus 状态与平滑过渡。Windows 输入框和下拉框
+复用原生主题配色，嵌套容器随全局主题更新；GTK 输入控件继续遵循系统主题。
+自定义现代滚动条和完整跨平台输入外观仍为待办。本轮只编译，未启动示例或运行测试，
+视觉、键盘、辅助功能、DPI、重入和资源释放的运行验收均为 NOT TESTED。
+样式与语法：参考 filesystem 的混合设计
+----------------------------------------
+
+NinaUI 以自由函数提供日常操作，以轻量资源对象封装原生所有权、移动语义和析构。
+控件构造、对象成员及自由函数共享同一注册表与平台实现。应用可以直接写
+``create_button``、``set_text``、``on_click``，也可自然使用对象成员；无需另建管理器或 Builder。
+配置和样式是普通 C++ 值，可以复制、保存并在不同窗口复用。原生句柄留在适配层。
+
+Modern 参考 CSS 的主题变量、继承、局部覆盖和状态样式思想，以结构化 C++ 配置表达规则。
+``ThemeOptions`` 是全局主题；``ButtonStyle`` 保存按钮规则，``StyleProperties`` 通过可选成员
+表达局部覆盖，未设置的属性继续使用继承值。容器规则沿父链从远到近合并，最后覆盖按钮
+自身规则；各层先分别合并状态，再按 normal、hovered、focused、pressed、disabled 的顺序
+解析当前样式。``get_style`` 只返回目标本地的显式规则副本；``clear_style`` 清除本地规则，
+恢复继承。容器规则作用于已应用 Modern 外观的后代按钮，后创建按钮应用 Modern 时自动继承。
+
+.. code-block:: cpp
+
+    namespace modern = NinaUI::modern;
+    modern::ButtonStyle defaults;
+    defaults.normal.radius = 8;
+    defaults.normal.font = ui::FontOptions{"Sans", 15};
+    modern::set_style(window, defaults);
+
+    auto save = ui::create_button(window, "Save");
+    modern::ButtonStyle local;
+    local.hovered.background = ui::Color{0, 110, 210};
+    modern::set_style(save, local);
+    ui::on_click(save, [&] { modern::clear_style(save); });
+
+``set_style(button, rule)`` 会直接启用按钮的 Modern 绘制。普通配置语句适用于 C++17，
+C++20 还可使用指定成员初始化。现阶段这些规则用于按钮；原生输入配色仍由全局主题管理。
+按钮背景有平滑过渡，字体、圆角和边框在状态变化时即时更新。采用显式固定 Theme 的按钮
+保持独立配色。样式配置本身不持有窗口或控件所有权，控件销毁后弱记录自动失效。

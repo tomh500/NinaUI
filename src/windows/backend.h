@@ -41,6 +41,8 @@ void position_control(Node& node, Rect bounds, unsigned dpi, bool scrolling = fa
 void scroll_message(Node& window, UINT message, WPARAM first);
 void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first);
 void create_control(Node& node, const std::string& text);
+LRESULT view_notification(Node& parent, LPARAM notification);
+LRESULT chrome_message(Node& node, UINT message, WPARAM first, LPARAM second, bool& handled);
 void receive_files(Node& node, WPARAM data);
 bool navigate_tab(MSG& message, bool control, bool alt);
 LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second);

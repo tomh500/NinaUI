@@ -42,14 +42,15 @@ elseif(WIN32)
     target_sources(nina_native PRIVATE src/windows/win32.cpp src/windows/controls.cpp
                    src/windows/button.cpp src/windows/menu.cpp src/windows/drag.cpp src/windows/key.cpp
                    src/windows/extras.cpp src/windows/graphics.cpp src/windows/drop.cpp src/windows/scroll.cpp
-                   src/windows/theme.cpp)
+                   src/windows/theme.cpp src/windows/views.cpp src/windows/widgets.cpp src/windows/chrome.cpp)
     target_link_libraries(nina_native PRIVATE user32 shell32 comctl32 comdlg32 gdi32 msimg32 gdiplus d2d1
                           dwrite windowscodecs ole32 advapi32 uxtheme)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(NINA_GTK REQUIRED IMPORTED_TARGET gtk4>=4.10 cairo pangocairo)
     target_sources(nina_native PRIVATE src/linux/gtk.cpp src/linux/controls.cpp src/linux/extras.cpp
-                   src/linux/menu.cpp src/linux/drag.cpp src/linux/key.cpp src/linux/drop.cpp)
+                   src/linux/menu.cpp src/linux/drag.cpp src/linux/key.cpp src/linux/drop.cpp
+                   src/linux/views.cpp src/linux/widgets.cpp src/linux/chrome.cpp)
     target_link_libraries(nina_native PRIVATE PkgConfig::NINA_GTK)
 endif()
 
@@ -83,6 +84,10 @@ function(nina_program name)
         target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endfunction()
+
+if(NINA_BUILD_EXAMPLES AND NOT NINA_API_ONLY)
+    nina_program(workbench_demo examples/workbench/main.cpp)
+endif()
 
 if(NINA_BUILD_TESTS)
     enable_testing()

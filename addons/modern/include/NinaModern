@@ -2,16 +2,17 @@
 
 #include <NinaUI>
 
-// 只使用核心库的程序无需安装或链接此附加组件。
 #if defined(_WIN32) && defined(_MSC_VER) && !defined(NINA_NO_AUTOLINK)
 #pragma comment(lib, "NinaModern.lib")
 #endif
 
 namespace NinaUI::modern {
-/// @brief 按钮的配色角色。使用现有原生按钮，只替换其绘制函数。
+/// @brief 按钮的配色角色，保留原生按钮的输入行为。
 enum class Style { Standard, Accent };
+/// @brief 明暗配色选择，System 在 refresh_system_theme 时查询系统。
+enum class ThemeMode { Light, Dark, System };
 
-/// @brief 可覆盖背景、强调色和动效。surface 应匹配父窗口在按钮周围的纯色背景。
+/// @brief 可保存和复用的配色。surface 应匹配父窗口在按钮周围的纯色背景。
 struct Theme {
     Color surface{255, 255, 255};
     Color accent{0, 95, 184};
@@ -19,12 +20,69 @@ struct Theme {
     Color on_accent{255, 255, 255};
     int radius = 5;
     bool motion = true;
-    /// @brief 过渡期间使用的帧调度方式。
     FrameClock frame_clock = FrameClock::Timer;
+    FontOptions font{"Sans", 14, false, TextAlign::Center};
+    Color border{176, 180, 188};
+    Color shadow{0, 0, 0, 24};
+    int shadow_offset = 1;
 };
 
-/// @brief 将现代外观应用到现有按钮，保留其位置、点击、拖动及键盘行为。
-/// @note 再次调用会替换已有画笔。button.on_paint({}) 可恢复系统外观。
-Button& apply(Button& button, Style style = Style::Accent, const Theme& theme = {},
+/// @brief 默认深色配色，可进一步修改强调色和字体。
+Theme dark_theme();
+/// @brief 可复用的全局主题配置。所有操作必须在 Application 所在线程进行。
+struct ThemeOptions {
+    Theme light{};
+    Theme dark = dark_theme();
+    ThemeMode mode = ThemeMode::System;
+};
+
+/// @brief 结构化 C++ 样式属性。未指定的属性继承容器规则或使用 Theme 默认值。
+/// @note 颜色须不透明，字号须为有限正值，圆角须非负。本接口不解析 CSS。
+struct StyleProperties {
+    std::optional<Color> background;
+    std::optional<Color> foreground;
+    std::optional<Color> border;
+    std::optional<FontOptions> font;
+    std::optional<int> radius;
+    std::optional<bool> motion;
+};
+/// @brief 按钮各状态规则。先按祖先远近合并每种状态，再按声明顺序应用当前状态。
+struct ButtonStyle {
+    StyleProperties normal;
+    StyleProperties hovered;
+    StyleProperties focused;
+    StyleProperties pressed;
+    StyleProperties disabled;
+};
+/// @brief 设置按钮本地规则并启用现代绘制，保留已选角色，未选择时使用 Accent。
+void set_style(Button& button, const ButtonStyle& style);
+/// @brief 读取按钮显式设置的本地规则，未设置时返回空属性。
+ButtonStyle get_style(const Button& button);
+/// @brief 清除按钮本地规则，继续继承容器规则和全局主题。
+void clear_style(Button& button);
+/// @brief 设置容器默认按钮规则，已现代化的后代按钮按祖先从远到近继承。
+void set_style(Window& window, const ButtonStyle& style);
+/// @brief 读取容器显式设置的本地规则，未设置时返回空属性。
+ButtonStyle get_style(const Window& window);
+/// @brief 清除容器本地规则并刷新后代按钮。
+void clear_style(Window& window);
+/// @brief 更新全局配色并重绘已注册的窗口和按钮，原生输入配色仅支持 Windows。
+void set_theme(const ThemeOptions& options);
+/// @brief 返回当前解析后的全局配色副本。
+Theme theme();
+/// @brief 查询系统明暗变化，仅变化时更新控件。可由应用定时器定期调用。
+/// @note 此函数不安装后台线程或系统监听器。
+bool refresh_system_theme();
+/// @brief 重绘所有已注册控件，并重新应用窗口原生输入配色。
+void refresh();
+
+/// @brief 注册窗口以跟随全局主题。Windows 同步已有和后来创建的原生输入控件。
+/// @note GTK 仅注册重绘，输入框、下拉框和滚动条继续使用 GTK 系统主题。
+Window& apply(Window& window);
+/// @brief 按钮跟随全局主题，保留原生点击、拖动与键盘行为。
+Button& apply(Button& button, Style style = Style::Accent,
+              GraphicsBackend backend = GraphicsBackend::Auto);
+/// @brief 为单个按钮设置独立配色。button.on_paint({}) 可恢复系统外观。
+Button& apply(Button& button, Style style, const Theme& theme,
               GraphicsBackend backend = GraphicsBackend::Auto);
 } // namespace NinaUI::modern

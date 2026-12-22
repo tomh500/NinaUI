@@ -24,6 +24,10 @@
 #include "nina/widgets/window.h"
 #include "nina/widgets/menu.h"
 #include "nina/widgets/controls.h"
+#include "nina/widgets/views.h"
+#include "nina/widgets/extras.h"
+#include "nina/widgets/containers.h"
+#include "nina/widgets/chrome.h"
 #include "nina/widgets/layout.h"
 #include "nina/core/session.h"
 

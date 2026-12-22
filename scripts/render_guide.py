@@ -119,8 +119,10 @@ class Code(Flowable):
 
     def __init__(self, node):
         super().__init__()
-        language = node["classes"][-1]
-        self.caption = {"cpp": "C++", "powershell": "PowerShell", "sh": "Shell", "cmake": "CMake"}[language]
+        captions = {"cpp": "C++", "powershell": "PowerShell", "sh": "Shell", "cmake": "CMake"}
+        # 普通缩进代码块没有语言类；按原文排版，避免新增说明段落中断整本指南生成。
+        language = next((name for name in node.get("classes", []) if name in captions), "text")
+        self.caption = captions.get(language, "Text")
         self.lines = []
         for line in node.astext().splitlines():
             # Long commands wrap only at option boundaries, using the shell's

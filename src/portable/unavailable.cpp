@@ -48,4 +48,23 @@ void cancel_display_frame(Node&) noexcept {}
 std::size_t append_menu(Node&, std::optional<std::size_t>, const std::string&) { unavailable(); }
 void append_menu_item(Node&, std::size_t, std::size_t, const std::string&) { unavailable(); }
 void enable_menu_item(Node&, std::size_t, bool) { unavailable(); }
+bool create_view_control(Node&, const std::string&) { unavailable(); }
+int view_value(Node&) { unavailable(); }
+void set_view_value(Node&, int) { unavailable(); }
+void update_view(Node&) { unavailable(); }
+bool create_extra_control(Node&, const std::string&) { unavailable(); }
+int extra_value(Node&) { unavailable(); }
+void set_extra_value(Node&, int) { unavailable(); }
+std::string extra_text(Node&) { unavailable(); }
+void set_extra_text(Node&, const std::string&) { unavailable(); }
+void update_extra(Node&) { unavailable(); }
+void set_tooltip(Node&, const std::string&) { unavailable(); }
+void style_rich_text(Node&, const TextSpan&) { unavailable(); }
+std::optional<Color> choose_color(Node&, Color) { unavailable(); }
+void extra_command(Node&, unsigned) { unavailable(); }
+std::intptr_t extra_notify(Node&, void*) { unavailable(); }
+bool create_chrome_control(Node&, const std::string&) { unavailable(); }
+void set_status_text(Node&, const std::string&) { unavailable(); }
+std::optional<std::size_t> popup_context(Node&, Point, const std::vector<ContextAction>&) { unavailable(); }
+void attach_context(Node&) { unavailable(); }
 } // namespace NinaUI::detail::platform
