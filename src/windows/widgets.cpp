@@ -51,10 +51,30 @@ LRESULT CALLBACK tooltip_proc(HWND window, UINT message, WPARAM first, LPARAM se
     return DefSubclassProc(window, message, first, second);
 }
 
+// 列使用原生客户区的物理宽度，自动扣除边框和可见的滚动条。
+void fit_virtual_list_column(HWND window) noexcept {
+    RECT client{};
+    if (GetClientRect(window, &client)) {
+        const int width = client.right - client.left;
+        if (ListView_GetColumnWidth(window, 0) != width) {
+            ListView_SetColumnWidth(window, 0, width);
+        }
+    }
+}
+
 LRESULT CALLBACK extra_proc(HWND window, UINT message, WPARAM first, LPARAM second,
                             UINT_PTR id, DWORD_PTR token) noexcept {
     try {
         auto node = find(token);
+        if (node && node->kind == Kind::VirtualList &&
+            (message == WM_SIZE || message == WM_DPICHANGED_AFTERPARENT)) {
+            // 先让 ListView 完成原生布局，再读取实际客户区。
+            const auto result = DefSubclassProc(window, message, first, second);
+            if (!node->destroying && hwnd(*node) == window) {
+                fit_virtual_list_column(window);
+            }
+            return result;
+        }
         if (node && node->extra) {
             auto saved = node->extra;
             if (message == WM_SIZE && saved->spin) {
@@ -171,7 +191,6 @@ bool create_extra_control(Node& node, const std::string& text) {
         } else if (node.kind == Kind::VirtualList) {
             LVCOLUMNW column{};
             column.mask = LVCF_WIDTH;
-            column.cx = physical(node.bounds.size.width, window_dpi(hwnd(*parent)));
             if (SendMessageW(native, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column)) < 0) {
                 throw UIError(Error::creation_failed, "VirtualList column");
             }
@@ -324,6 +343,7 @@ void update_extra(Node& node) {
     if (!SendMessageW(hwnd(node), LVM_SETITEMCOUNT, node.items.size(), 0)) {
         throw UIError(Error::native_failure, "VirtualList item count");
     }
+    fit_virtual_list_column(hwnd(node));
     InvalidateRect(hwnd(node), nullptr, TRUE);
 }
 
