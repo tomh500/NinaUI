@@ -49,6 +49,9 @@
         <ClCompile Include="..\src\windows\menu.cpp" />
         <ClCompile Include="..\src\windows\scroll.cpp" />
         <ClCompile Include="..\src\windows\theme.cpp" />
+        <ClCompile Include="..\src\windows\views.cpp" />
+        <ClCompile Include="..\src\windows\widgets.cpp" />
+        <ClCompile Include="..\src\windows\chrome.cpp" />
         <ClCompile Include="..\src\windows\win32.cpp" />
         <ClInclude Include="..\include\NinaUI" />
         <ClInclude Include="..\include\NinaUI.h" />
@@ -66,6 +69,10 @@
         <ClInclude Include="..\include\nina\widgets\controls.h" />
         <ClInclude Include="..\include\nina\widgets\layout.h" />
         <ClInclude Include="..\include\nina\widgets\menu.h" />
+        <ClInclude Include="..\include\nina\widgets\views.h" />
+        <ClInclude Include="..\include\nina\widgets\extras.h" />
+        <ClInclude Include="..\include\nina\widgets\containers.h" />
+        <ClInclude Include="..\include\nina\widgets\chrome.h" />
         <ClInclude Include="..\include\nina\widgets\window.h" />
         <ClInclude Include="..\src\windows\backend.h" />
         <ClInclude Include="..\src\windows\d2d.h" />

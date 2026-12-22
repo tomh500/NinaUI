@@ -117,16 +117,23 @@ public:
         switch (node->kind) {
         case Kind::CheckBox:
         case Kind::RadioButton:
+        case Kind::Switch:
             minimum = 0;
             maximum = 1;
             break;
         case Kind::ListBox:
         case Kind::ComboBox:
+        case Kind::VirtualList:
             minimum = -1;
             maximum = static_cast<int>(node->items.size()) - 1;
             break;
         case Kind::ProgressBar:
         case Kind::Slider:
+        case Kind::NumberBox:
+            break;
+        case Kind::DatePicker:
+            minimum = INT32_MIN;
+            maximum = INT32_MAX;
             break;
         default:
             throw UIError(Error::unsupported, "value");

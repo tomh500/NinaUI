@@ -21,6 +21,10 @@
         <ClInclude Include="..\include\nina\widgets\controls.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\layout.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\menu.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\views.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\extras.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\containers.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\chrome.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\window.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\src\windows\backend.h"><Filter>Windows</Filter></ClInclude>
         <ClInclude Include="..\src\windows\d2d.h"><Filter>Windows</Filter></ClInclude>
@@ -38,6 +42,9 @@
         <ClCompile Include="..\src\windows\menu.cpp"><Filter>Windows</Filter></ClCompile>
         <ClCompile Include="..\src\windows\scroll.cpp"><Filter>Windows</Filter></ClCompile>
         <ClCompile Include="..\src\windows\theme.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\views.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\widgets.cpp"><Filter>Windows</Filter></ClCompile>
+        <ClCompile Include="..\src\windows\chrome.cpp"><Filter>Windows</Filter></ClCompile>
         <ClCompile Include="..\src\windows\win32.cpp"><Filter>Windows</Filter></ClCompile>
     </ItemGroup>
 </Project>

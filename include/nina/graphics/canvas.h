@@ -67,13 +67,41 @@ public:
 
     /// @brief 恢复最近一次保存的状态。没有匹配的 save 时报告 invalid_argument。
     void restore() {
-        if (states_.empty()) {
+        if (states_.size() <= state_floor_) {
             throw UIError(Error::invalid_argument, "Canvas::restore");
         }
         painter_.restore();
         width_ = states_.back().width;
         font_ = std::move(states_.back().font);
         states_.pop_back();
+    }
+
+    /// @brief 在独立的局部状态中绘制，退出时恢复变换、裁剪、线宽和字体。
+    /// @note 可嵌套。回调可使用 save/restore，但不能弹出本作用域及外层的状态。
+    /// @throws 回调异常原样传播。异常展开时尽力恢复，保留最初的异常。
+    template <typename Callback>
+    void with_state(Callback&& callback) {
+        const auto previous_floor = state_floor_;
+        const auto previous_depth = states_.size();
+        save();
+        state_floor_ = states_.size();
+        try {
+            std::forward<Callback>(callback)(*this);
+        } catch (...) {
+            state_floor_ = previous_floor;
+            try {
+                while (states_.size() > previous_depth) {
+                    restore();
+                }
+            } catch (...) {
+                // 原生恢复失败时保留用户异常，帧结束仍会尝试释放剩余状态。
+            }
+            throw;
+        }
+        state_floor_ = previous_floor;
+        while (states_.size() > previous_depth) {
+            restore();
+        }
     }
 
     /// @brief 将当前裁剪区与矩形相交。裁剪位置由调用此函数时的变换确定。
@@ -296,6 +324,7 @@ private:
         FontOptions font;
     };
     std::vector<Style> states_;
+    std::size_t state_floor_ = 0;
     detail::Painter& painter_;
     bool next_frame_ = false;
     FrameClock clock_ = FrameClock::Timer;
@@ -303,6 +332,41 @@ private:
     float width_ = 1;
     FontOptions font_;
 };
+
+/// @brief 可复制、跨帧复用的组合绘图函数。每次绘制自动隔离画布状态。
+/// @note 按值捕获路径、文字和配置。引用捕获的对象须由调用者保证存活。
+/// 不自动保存 Canvas。参数和后端能力在实际绘制时由 Canvas 检查。
+class Drawing {
+public:
+    /// @brief 保存组合绘图函数，空函数报告 invalid_argument。
+    explicit Drawing(std::function<void(Canvas&)> callback) : callback_(std::move(callback)) {
+        if (!callback_) {
+            throw UIError(Error::invalid_argument, "Drawing");
+        }
+    }
+
+    /// @brief 在当前帧回放组合图形。移动后的空对象报告 invalid_argument。
+    void draw(Canvas& canvas) const {
+        if (!callback_) {
+            throw UIError(Error::invalid_argument, "Drawing::draw");
+        }
+        canvas.with_state(callback_);
+    }
+
+private:
+    std::function<void(Canvas&)> callback_;
+};
+
+/// @brief 在局部状态内执行组合绘图函数，正常返回和异常退出均恢复状态。
+template <typename Callback>
+inline void with_state(Canvas& canvas, Callback&& callback) {
+    canvas.with_state(std::forward<Callback>(callback));
+}
+
+/// @brief 在现有 Canvas 后端上绘制可复用图形，保留调用者的画布状态。
+inline void draw(Canvas& canvas, const Drawing& drawing) {
+    drawing.draw(canvas);
+}
 
 // 自由函数只借用本次 on_paint 的画布。线宽、字体、变换及参数检查都由 Canvas 统一管理。
 

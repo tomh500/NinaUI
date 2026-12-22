@@ -3,6 +3,11 @@
 namespace NinaUI::detail::platform {
 
 int get_value(Node& node) {
+    if (node.kind == Kind::TabView || node.kind == Kind::TableView || node.kind == Kind::TreeView) {
+        return view_value(node);
+    }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { return extra_value(node); }
     const auto window = hwnd(node);
     switch (node.kind) {
     case Kind::CheckBox:
@@ -22,6 +27,12 @@ int get_value(Node& node) {
 }
 
 void set_value(Node& node, int value) {
+    if (node.kind == Kind::TabView || node.kind == Kind::TableView || node.kind == Kind::TreeView) {
+        select_view(node, value);
+        return;
+    }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { set_extra_value(node, value); return; }
     const auto window = hwnd(node);
     switch (node.kind) {
     case Kind::RadioButton:
@@ -119,6 +130,9 @@ std::wstring control_text(const Node& node, const std::string& text) {
 }
 
 void set_text(Node& node, const std::string& text) {
+    if (node.kind == Kind::StatusBar) { set_status_text(node, text); return; }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { set_extra_text(node, text); return; }
     if (node.kind == Kind::ComboBox || node.kind == Kind::ListBox) {
         const auto match = std::find(node.items.begin(), node.items.end(), text);
         if (match == node.items.end()) {
@@ -136,6 +150,9 @@ void set_text(Node& node, const std::string& text) {
 }
 
 std::string get_text(Node& node) {
+    if (node.kind == Kind::StatusBar) { return node.group; }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { return extra_text(node); }
     if (node.kind == Kind::ComboBox || node.kind == Kind::ListBox) {
         const int index = get_value(node);
         if (index < 0) {
@@ -256,6 +273,11 @@ LRESULT CALLBACK control_proc(HWND window, UINT msg, WPARAM first, LPARAM second
     if (msg != WM_NCDESTROY) {
         try {
             auto node = find(token);
+            if (node && !node->destroying && hwnd(*node) == window) {
+                bool handled = false;
+                const auto result = chrome_message(*node, msg, first, second, handled);
+                if (handled) { return result; }
+            }
             if (msg == WM_SETFOCUS && node && !node->destroying && hwnd(*node) == window) {
                 reveal_control(*node);
                 if (node->destroying || hwnd(*node) != window) {
@@ -304,6 +326,15 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
         return;
     }
     const auto code = HIWORD(first);
+    if (node->kind == Kind::Toolbar && code == 0 && LOWORD(first) && LOWORD(first) <= node->items.size()) {
+        node->selection = LOWORD(first) - 1;
+        dispatch(node->token, Event::Change);
+        return;
+    }
+    if (node->kind == Kind::Switch || node->kind == Kind::NumberBox || node->kind == Kind::RichText) {
+        extra_command(*node, code);
+        return;
+    }
     if ((node->kind == Kind::TextBox && code == EN_CHANGE) ||
         (node->kind == Kind::ComboBox && code == CBN_SELCHANGE) ||
         (node->kind == Kind::ListBox && code == LBN_SELCHANGE)) {
@@ -326,6 +357,9 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
 }
 
 void create_control(Node& node, const std::string& text) {
+    if (create_view_control(node, text) || create_extra_control(node, text) || create_chrome_control(node, text)) {
+        return;
+    }
     const auto parent = find(node.parent);
     if (!parent || !parent->handle || parent->destroying) {
         throw UIError(Error::invalid_object, "create_control");

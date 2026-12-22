@@ -16,9 +16,14 @@ namespace NinaUI {
 class Canvas;
 namespace detail {
 
-enum class Kind { Window, Button, Label, TextBox, CheckBox, RadioButton, ComboBox, Slider, ProgressBar, ListBox };
+enum class Kind { Window, Button, Label, TextBox, CheckBox, RadioButton, ComboBox, Slider, ProgressBar, ListBox,
+                  TabView, TableView, TreeView, Switch, NumberBox, RichText, VirtualList, DatePicker,
+                  Splitter, Toolbar, StatusBar };
 enum class Event { Click, Change, Close, Menu, FileDrop };
 struct MenuState;
+struct ViewState;
+struct ExtraState;
+struct SplitState;
 
 struct Placement {
     std::uint64_t token;
@@ -63,6 +68,11 @@ struct Node {
     bool file_drop_enabled = false;
     std::function<void(const std::vector<std::string>&)> file_drop;
     std::shared_ptr<MenuState> menu;
+    std::shared_ptr<ViewState> view;
+    std::shared_ptr<ExtraState> extra;
+    std::shared_ptr<SplitState> split;
+    int selection = -1;
+    std::function<void(Point)> context_menu;
     std::uint64_t frame_timer = 0;
     std::uint64_t display_frame = 0;
     std::uint64_t frame_revision = 0;

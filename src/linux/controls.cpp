@@ -105,6 +105,11 @@ void set_button_paint(Node& node, bool enabled) {
 }
 
 int get_value(Node& node) {
+    if (node.kind == Kind::TabView || node.kind == Kind::TableView || node.kind == Kind::TreeView) {
+        return view_value(node);
+    }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { return extra_value(node); }
     switch (node.kind) {
     case Kind::RadioButton:
     case Kind::CheckBox:
@@ -130,6 +135,12 @@ int get_value(Node& node) {
 }
 
 void set_value(Node& node, int value) {
+    if (node.kind == Kind::TabView || node.kind == Kind::TableView || node.kind == Kind::TreeView) {
+        select_view(node, value);
+        return;
+    }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { set_extra_value(node, value); return; }
     switch (node.kind) {
     case Kind::RadioButton:
     case Kind::CheckBox:
@@ -199,6 +210,9 @@ void replace_items(Node& node, const std::vector<std::string>& items, int select
 }
 
 void set_text(Node& node, const std::string& text) {
+    if (node.kind == Kind::StatusBar) { set_status_text(node, text); return; }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { set_extra_text(node, text); return; }
     check_utf8(text);
     switch (node.kind) {
     case Kind::Window:
@@ -243,6 +257,9 @@ void set_text(Node& node, const std::string& text) {
 }
 
 std::string get_text(Node& node) {
+    if (node.kind == Kind::StatusBar) { return node.group; }
+    if (node.kind == Kind::Switch || node.kind == Kind::NumberBox || node.kind == Kind::RichText ||
+        node.kind == Kind::VirtualList || node.kind == Kind::DatePicker) { return extra_text(node); }
     const char* text = nullptr;
     switch (node.kind) {
     case Kind::Window:
@@ -427,6 +444,9 @@ GtkWidget* make_control(Node& node, const std::string& text) {
 }
 
 void create_control(Node& node, const std::string& text) {
+    if (create_view_control(node, text) || create_extra_control(node, text) || create_chrome_control(node, text)) {
+        return;
+    }
     const auto parent = require(node.parent);
     auto* widget = make_control(node, text);
     auto* outer = widget;

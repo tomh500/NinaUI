@@ -34,6 +34,8 @@ The native projects choose the installed MSVC toolset and enable
   desktop examples. ``NinaUI`` and ``NinaModern`` build static libraries.
 * ``ScrollView`` shows a fixed sidebar and footer, a scrolling canvas
   with native inputs, and in-place language changes. Build it with the matching library sources.
+* ``Workbench`` combines native tabs, tree and table views, split panes,
+  settings inputs, rich text and a virtual list. Data stays in the session.
 * Outputs live under ``build/vs/<toolset>/x64/stdcpp20/`` in
   ``include``, ``bin/<configuration>`` and ``lib/<configuration>``. Use
   ``/p:NinaLanguageStandard=stdcpp17`` with MSBuild to build all projects as C++17.
@@ -350,3 +352,29 @@ checkout in a fresh install root. This overlay requires ``--head``.
 .. code-block:: powershell
 
     vcpkg install 'tomh500-ninaui[modern]:x64-windows' --classic --head --overlay-ports=ports --x-install-root=build/nightly-installed
+
+Development workbench
+---------------------
+
+The local development branch adds native TabView, TableView, TreeView, Panel,
+Splitter, Switch, NumberBox, tooltips, context menus, toolbars, status bars,
+rich text, virtual lists, and date/color pickers. Build ``workbench_demo`` with
+CMake or select ``Workbench`` in NinaUI.sln. The published 1.0.3 SDK does not
+include these additions; rebuild the library and application together.
+
+``Drawing`` holds reusable drawing logic and ``with_state`` isolates transforms,
+clipping, stroke width and fonts. The same canvas selects GDI+, Direct2D, GDI or
+Cairo according to the window backend.
+
+Optional Modern themes provide Light/Dark/System palettes, configurable fonts,
+borders, shadows and animated button states. Call ``refresh_system_theme`` from
+an application timer to follow system changes. Windows native inputs share the
+palette; GTK inputs keep their system styling. Custom Modern scrollbars remain
+pending. GTK tables and trees currently use deprecated but available GTK 4 APIs.
+Runtime and interaction acceptance for these additions is NOT TESTED.
+The structured Modern style API follows the same free-function approach:
+``set_style(window, defaults)``, ``set_style(button, local)``, ``get_style`` and
+``clear_style``. Rules are C++ value configurations with optional properties,
+ancestor defaults, local overrides and state properties. Resource objects keep
+RAII and move ownership, and existing member operations remain available.
+Button styles currently consume these rules; native input palettes use the theme.
