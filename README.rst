@@ -8,7 +8,7 @@ C++17 / C++20 native desktop UI for Windows and Linux
 
 NinaUI lets a desktop application use native controls without including
 Windows or GTK headers. Strings are UTF-8. Layout uses logical pixels.
-NinaUI 1.0.3 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
+NinaUI 1.1.0 targets MSVC x64 and Linux with GTK 4.10+. Licensed under MIT.
 See the `release notes <CHANGELOG.rst>`_ and `Chinese PDF guide <output/pdf/NinaUI-Guide-zh-CN.pdf>`_.
 
 Within ``1.X.Y``, X marks a major development iteration. Y covers fixes and
@@ -353,14 +353,13 @@ checkout in a fresh install root. This overlay requires ``--head``.
 
     vcpkg install 'tomh500-ninaui[modern]:x64-windows' --classic --head --overlay-ports=ports --x-install-root=build/nightly-installed
 
-Development workbench
----------------------
+Native workbench
+----------------
 
-The local development branch adds native TabView, TableView, TreeView, Panel,
+NinaUI 1.1.0 adds native TabView, TableView, TreeView, Panel,
 Splitter, Switch, NumberBox, tooltips, context menus, toolbars, status bars,
 rich text, virtual lists, and date/color pickers. Build ``workbench_demo`` with
-CMake or select ``Workbench`` in NinaUI.sln. The published 1.0.3 SDK does not
-include these additions; rebuild the library and application together.
+CMake or select ``Workbench`` in NinaUI.sln. Rebuild the library and application together when upgrading.
 
 ``Drawing`` holds reusable drawing logic and ``with_state`` isolates transforms,
 clipping, stroke width and fonts. The same canvas selects GDI+, Direct2D, GDI or

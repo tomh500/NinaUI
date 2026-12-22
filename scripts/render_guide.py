@@ -261,7 +261,7 @@ def cover(pdf, title, intro, entries):
 def footer(pdf, page, count):
     rule(pdf, 42)
     if page == 1:
-        label(pdf, LEFT, 24, "NinaUI   /   1.0.3", "Body", 9, MUTED)
+        label(pdf, LEFT, 24, "NinaUI   /   1.1.0", "Body", 9, MUTED)
     else:
         label(pdf, LEFT, 24, "返回目录", "Body", 9, TEAL)
         pdf.linkAbsolute("", "contents", (LEFT, 16, LEFT + 52, 39), thickness=0)

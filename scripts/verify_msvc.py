@@ -45,7 +45,7 @@ def main():
         sdk = Path(folder) / "NinaUI"
         app = Path(folder) / "应用"
         app.mkdir()
-        with ZipFile(BUILD / "NinaUI-1.0.3-msvc-x64.zip") as package:
+        with ZipFile(BUILD / "NinaUI-1.1.0-msvc-x64.zip") as package:
             package.extractall(folder)
         for path in sdk.rglob("*.lib"):
             verify_archive(path)

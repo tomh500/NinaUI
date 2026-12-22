@@ -1,3 +1,15 @@
+NinaUI 1.1.0
+============
+
+2026-12-22
+----------
+
+* 新增 TabView、TableView、TreeView、Panel、Splitter 与工作台示例。
+* 新增 Switch、NumberBox、富文本、虚拟列表、日期及颜色选择、工具栏、状态栏和右键菜单。
+* 支持 Drawing 与 with_state 组合绘图，新增 Modern 按钮主题变量、祖先样式、局部覆盖及状态规则。
+* Windows VirtualList 列宽随实际客户区尺寸、DPI 和列表项变化自动更新。
+* 本次编译覆盖 MSVC x64 和 GTK 4，交互与运行验收仍待完成。
+
 NinaUI 1.0.3
 ============
 

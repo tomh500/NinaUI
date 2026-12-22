@@ -1,6 +1,6 @@
 {
   "name": "ninaui",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Native desktop UI for C++17 and C++20 applications",
   "homepage": "https://github.com/tomh500/NinaUI",
   "license": "MIT",
