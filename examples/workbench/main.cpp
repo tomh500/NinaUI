@@ -73,26 +73,20 @@ int main() {
             ui::set_size(table_hint, {728, 48});
             auto context = ui::create_context_menu(table);
             ui::add_item(context, "复制选中内容", [&] {
-                const auto selected = ui::get_selection(table);
-                const auto rows = ui::get_rows(table);
-                if (selected >= 0 && selected < static_cast<int>(rows.size())) {
-                    ui::set_clipboard(rows[selected][1]);
-                    ui::set_text(status, "已复制 " + rows[selected][0]);
+                if (const auto row = ui::get_selected_row(table)) {
+                    ui::set_clipboard((*row)[1]);
+                    ui::set_text(status, "已复制 " + (*row)[0]);
                 }
             });
             ui::add_item(context, "取消选择", [&] { ui::set_selection(table, -1); });
             ui::on_change(tree, [&] {
-                const auto selected = ui::get_selection(tree);
-                const auto items = ui::get_items(tree);
-                if (selected >= 0 && selected < static_cast<int>(items.size())) {
-                    ui::set_text(status, "当前目录 " + items[selected].text);
+                if (const auto item = ui::get_selected_item(tree)) {
+                    ui::set_text(status, "当前目录 " + item->text);
                 }
             });
             ui::on_change(table, [&] {
-                const auto selected = ui::get_selection(table);
-                const auto rows = ui::get_rows(table);
-                if (selected >= 0 && selected < static_cast<int>(rows.size())) {
-                    ui::set_text(status, rows[selected][0] + " · " + rows[selected][1]);
+                if (const auto row = ui::get_selected_row(table)) {
+                    ui::set_text(status, (*row)[0] + " · " + (*row)[1]);
                 }
             });
 
@@ -201,10 +195,8 @@ int main() {
             ui::set_position(index_hint, {20, 570});
             ui::set_size(index_hint, {1048, 32});
             ui::on_change(files, [&] {
-                const auto selected = ui::get_value(files);
-                const auto paths = ui::get_items(files);
-                if (selected >= 0 && selected < static_cast<int>(paths.size())) {
-                    ui::set_text(status, paths[selected]);
+                if (ui::get_value(files) >= 0) {
+                    ui::set_text(status, ui::get_text(files));
                 }
             });
             ui::on_item_click(toolbar, [&](int command) {
