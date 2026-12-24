@@ -10,6 +10,8 @@ struct ExtraState {
     GtkStringList* strings = nullptr;
     GtkSingleSelection* selection = nullptr;
     std::string label;
+    // 标签由缓冲区的标签表持有，仅记录 NinaUI 自己创建的标签。
+    std::vector<std::pair<TextSpan, GtkTextTag*>> rich_tags;
 };
 }
 namespace NinaUI::detail::platform {
@@ -231,7 +233,13 @@ void set_extra_text(Node& node, const std::string& text) {
     check_utf8(text);
     QuietUpdate quiet(node);
     if (node.kind == Kind::RichText) {
-        gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(node.handle)), text.c_str(), -1);
+        auto* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(node.handle));
+        gtk_text_buffer_set_text(buffer, text.c_str(), -1);
+        auto* table = gtk_text_buffer_get_tag_table(buffer);
+        for (const auto& entry : node.extra->rich_tags) {
+            gtk_text_tag_table_remove(table, entry.second);
+        }
+        node.extra->rich_tags.clear();
     } else if (node.kind == Kind::Switch) {
         node.extra->label = text;
         gtk_accessible_update_property(GTK_ACCESSIBLE(node.handle), GTK_ACCESSIBLE_PROPERTY_LABEL, text.c_str(), -1);
@@ -285,12 +293,33 @@ void style_rich_text(Node& node, const TextSpan& span) {
     gtk_text_buffer_get_iter_at_offset(buffer, &begin, static_cast<int>(g_utf8_strlen(text.data(), span.begin)));
     gtk_text_buffer_get_iter_at_offset(buffer, &end,
         static_cast<int>(g_utf8_strlen(text.data(), span.begin + span.length)));
-    GdkRGBA color{span.foreground.red / 255.0f, span.foreground.green / 255.0f,
+    if (span.length == 0) {
+        return;
+    }
+    // 每个范围只保留最后一次库样式，避免 A/B/A 受标签创建顺序影响。
+    // 其它来源的标签不参与清理。
+    GtkTextTag* tag = nullptr;
+    for (const auto& entry : node.extra->rich_tags) {
+        const auto& style = entry.first;
+        if (style.foreground.red == span.foreground.red &&
+            style.foreground.green == span.foreground.green &&
+            style.foreground.blue == span.foreground.blue &&
+            style.bold == span.bold && style.italic == span.italic &&
+            style.underline == span.underline) {
+            tag = entry.second;
+        }
+        gtk_text_buffer_remove_tag(buffer, entry.second, &begin, &end);
+    }
+    if (!tag) {
+        node.extra->rich_tags.reserve(node.extra->rich_tags.size() + 1);
+        GdkRGBA color{span.foreground.red / 255.0f, span.foreground.green / 255.0f,
                   span.foreground.blue / 255.0f, 1};
-    auto* tag = gtk_text_buffer_create_tag(buffer, nullptr, "foreground-rgba", &color,
-        "weight", span.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL,
-        "style", span.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL,
-        "underline", span.underline ? PANGO_UNDERLINE_SINGLE : PANGO_UNDERLINE_NONE, nullptr);
+        tag = gtk_text_buffer_create_tag(buffer, nullptr, "foreground-rgba", &color,
+            "weight", span.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL,
+            "style", span.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL,
+            "underline", span.underline ? PANGO_UNDERLINE_SINGLE : PANGO_UNDERLINE_NONE, nullptr);
+        node.extra->rich_tags.emplace_back(span, tag);
+    }
     gtk_text_buffer_apply_tag(buffer, tag, &begin, &end);
 }
 

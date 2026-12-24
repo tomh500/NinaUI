@@ -241,6 +241,16 @@ public:
     std::vector<TableColumn> columns() const { return record()->view->columns; }
     /// @brief 读取全部行的副本。
     TableRows rows() const { return record()->view->rows; }
+    /// @brief 读取选中行的副本，无有效选择返回空值。
+    std::optional<TableRows::value_type> selected_row() const {
+        auto node = record();
+        const int index = detail::platform::view_value(*node);
+        const auto& rows = node->view->rows;
+        if (index < 0 || static_cast<std::size_t>(index) >= rows.size()) {
+            return std::nullopt;
+        }
+        return rows[index];
+    }
     /// @brief 同时替换列与数据，避免改变列数时出现不匹配的中间状态。
     TableView& data(std::vector<TableColumn> columns, TableRows rows) {
         auto node = record();
@@ -268,6 +278,16 @@ public:
         : TypedWidget(parent, detail::Kind::TreeView, options) { this->items(std::move(items)); }
     /// @brief 读取节点副本。
     std::vector<TreeItem> items() const { return record()->view->tree; }
+    /// @brief 读取选中节点的副本，无有效选择返回空值。
+    std::optional<TreeItem> selected_item() const {
+        auto node = record();
+        const int index = detail::platform::view_value(*node);
+        const auto& items = node->view->tree;
+        if (index < 0 || static_cast<std::size_t>(index) >= items.size()) {
+            return std::nullopt;
+        }
+        return items[index];
+    }
     /// @brief 替换树节点，保留仍有效的选中索引。
     TreeView& items(std::vector<TreeItem> items) {
         auto node = record();
@@ -313,6 +333,10 @@ inline std::vector<TableColumn> get_columns(const TableView& view) { return view
 inline void set_columns(TableView& view, std::vector<TableColumn> columns) { view.columns(std::move(columns)); }
 /// @brief 读取表格行副本。
 inline TableRows get_rows(const TableView& view) { return view.rows(); }
+/// @brief 仅复制当前选中行。
+inline std::optional<TableRows::value_type> get_selected_row(const TableView& view) {
+    return view.selected_row();
+}
 /// @brief 替换全部表格行。
 inline void set_rows(TableView& view, TableRows rows) { view.rows(std::move(rows)); }
 /// @brief 同时替换表格列与数据。
@@ -321,6 +345,10 @@ inline void set_data(TableView& view, std::vector<TableColumn> columns, TableRow
 }
 /// @brief 读取树节点副本。
 inline std::vector<TreeItem> get_items(const TreeView& view) { return view.items(); }
+/// @brief 仅复制当前选中节点。
+inline std::optional<TreeItem> get_selected_item(const TreeView& view) {
+    return view.selected_item();
+}
 /// @brief 替换全部树节点。
 inline void set_items(TreeView& view, std::vector<TreeItem> items) { view.items(std::move(items)); }
 /// @brief 查询选中页。
