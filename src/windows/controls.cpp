@@ -27,6 +27,9 @@ int get_value(Node& node) {
 }
 
 void set_value(Node& node, int value) {
+    if (node.kind == Kind::ComboBox && value >= 0 && !combo_item_enabled(node, value)) {
+        throw UIError(Error::invalid_argument, "disabled ComboBox item");
+    }
     if (node.kind == Kind::TabView || node.kind == Kind::TableView || node.kind == Kind::TreeView) {
         select_view(node, value);
         return;
@@ -58,6 +61,9 @@ void set_value(Node& node, int value) {
         if (SendMessageW(window, command, static_cast<WPARAM>(value), 0) < 0 && value != -1) {
             throw UIError(Error::invalid_argument, "set_value");
         }
+        if (node.kind == Kind::ComboBox) {
+            node.selection = value;
+        }
         break;
     }
     case Kind::Slider:
@@ -68,6 +74,23 @@ void set_value(Node& node, int value) {
         break;
     default:
         throw UIError(Error::unsupported, "set_value");
+    }
+}
+
+void refresh_combo_items(Node& node) {
+    InvalidateRect(hwnd(node), nullptr, TRUE);
+    COMBOBOXINFO info{sizeof(info)};
+    if (GetComboBoxInfo(hwnd(node), &info) && info.hwndList) {
+        InvalidateRect(info.hwndList, nullptr, TRUE);
+    }
+}
+
+// 原生下拉框没有单项禁用位。方向导航显式跳过禁用项，其他原生选择在通知入口核验。
+void move_combo_selection(Node& node, int first, int step) {
+    const int selected = next_combo_item(node, first, step);
+    if (selected >= 0 && selected != get_value(node)) {
+        set_value(node, selected);
+        dispatch(node.token, Event::Change);
     }
 }
 
@@ -274,6 +297,61 @@ LRESULT CALLBACK control_proc(HWND window, UINT msg, WPARAM first, LPARAM second
         try {
             auto node = find(token);
             if (node && !node->destroying && hwnd(*node) == window) {
+                if (node->kind == Kind::ComboBox) {
+                    if (msg == WM_KEYDOWN && first == VK_ESCAPE &&
+                        SendMessageW(window, CB_GETDROPPEDSTATE, 0, 0)) {
+                        const auto result = DefSubclassProc(window, msg, first, second);
+                        if (!node->destroying && hwnd(*node) == window) {
+                            const int selected = get_value(*node);
+                            if (selected >= 0 && !combo_item_enabled(*node, selected)) {
+                                set_value(*node, -1);
+                            } else {
+                                node->selection = selected;
+                            }
+                        }
+                        return result;
+                    }
+                    if (msg == CB_SETCURSEL && static_cast<int>(first) >= 0 &&
+                        !combo_item_enabled(*node, static_cast<int>(first))) {
+                        return CB_ERR;
+                    }
+                    if (msg == WM_KEYDOWN && has_disabled_combo_items(*node) && !(GetKeyState(VK_MENU) & 0x8000)) {
+                        const int selected = get_value(*node);
+                        if (first == VK_DOWN || first == VK_NEXT) {
+                            move_combo_selection(*node, selected + 1, 1);
+                            return 0;
+                        }
+                        if (first == VK_UP || first == VK_PRIOR) {
+                            int start = selected - 1;
+                            if (selected < 0) {
+                                start = static_cast<int>(node->items.size()) - 1;
+                            }
+                            move_combo_selection(*node, start, -1);
+                            return 0;
+                        }
+                        if (first == VK_HOME) {
+                            move_combo_selection(*node, 0, 1);
+                            return 0;
+                        }
+                        if (first == VK_END) {
+                            move_combo_selection(*node, static_cast<int>(node->items.size()) - 1, -1);
+                            return 0;
+                        }
+                    }
+                    if (msg == WM_MOUSEWHEEL && has_disabled_combo_items(*node)) {
+                        const int delta = GET_WHEEL_DELTA_WPARAM(first);
+                        if (delta < 0) {
+                            move_combo_selection(*node, get_value(*node) + 1, 1);
+                        } else if (delta > 0) {
+                            int start = get_value(*node) - 1;
+                            if (get_value(*node) < 0) {
+                                start = static_cast<int>(node->items.size()) - 1;
+                            }
+                            move_combo_selection(*node, start, -1);
+                        }
+                        return 0;
+                    }
+                }
                 bool handled = false;
                 const auto result = chrome_message(*node, msg, first, second, handled);
                 if (handled) { return result; }
@@ -309,6 +387,70 @@ LRESULT CALLBACK control_proc(HWND window, UINT msg, WPARAM first, LPARAM second
     return result;
 }
 
+bool draw_combo_item(std::uint64_t parent, const DRAWITEMSTRUCT& item) {
+    if (item.CtlType != ODT_COMBOBOX) {
+        return false;
+    }
+    DWORD_PTR token = 0;
+    if (!GetWindowSubclass(item.hwndItem, control_proc, 1, &token)) {
+        return false;
+    }
+    const auto node = find(token);
+    if (!node || node->destroying || node->parent != parent || node->kind != Kind::ComboBox) {
+        return false;
+    }
+    const int index = static_cast<int>(item.itemID);
+    const bool enabled = node->enabled && (item.itemState & ODS_DISABLED) == 0 && combo_item_enabled(*node, index);
+    const bool selected = (item.itemState & ODS_SELECTED) != 0;
+    COLORREF background = GetSysColor(COLOR_WINDOW);
+    COLORREF foreground = GetSysColor(COLOR_WINDOWTEXT);
+    auto theme_node = find(parent);
+    if (theme_node && theme_node->control_theme) {
+        const auto& theme = *theme_node->control_theme;
+        background = RGB(theme.background.red, theme.background.green, theme.background.blue);
+        foreground = RGB(theme.foreground.red, theme.foreground.green, theme.foreground.blue);
+        if (!enabled) {
+            foreground = RGB(theme.disabled.red, theme.disabled.green, theme.disabled.blue);
+        }
+    }
+    if (selected && enabled) {
+        background = GetSysColor(COLOR_HIGHLIGHT);
+        foreground = GetSysColor(COLOR_HIGHLIGHTTEXT);
+    }
+    if (!enabled && (!theme_node || !theme_node->control_theme)) {
+        foreground = GetSysColor(COLOR_GRAYTEXT);
+    }
+    std::wstring text;
+    if (index >= 0 && index < static_cast<int>(node->items.size())) {
+        text = wide(node->items[index]);
+    }
+    const int saved = SaveDC(item.hDC);
+    if (!saved) {
+        throw UIError(Error::native_failure, "ComboBox draw state");
+    }
+    SetDCBrushColor(item.hDC, background);
+    FillRect(item.hDC, &item.rcItem, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    SetTextColor(item.hDC, foreground);
+    SetBkMode(item.hDC, TRANSPARENT);
+    const auto font = reinterpret_cast<HFONT>(SendMessageW(item.hwndItem, WM_GETFONT, 0, 0));
+    if (font) {
+        SelectObject(item.hDC, font);
+    }
+    if (index >= 0 && index < static_cast<int>(node->items.size())) {
+        auto rect = item.rcItem;
+        rect.left += physical(3, window_dpi(item.hwndItem));
+        DrawTextW(item.hDC, text.c_str(), static_cast<int>(text.size()), &rect,
+                  DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+    if ((item.itemState & ODS_FOCUS) != 0) {
+        DrawFocusRect(item.hDC, &item.rcItem);
+    }
+    if (saved) {
+        RestoreDC(item.hDC, saved);
+    }
+    return true;
+}
+
 void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
     DWORD_PTR token = 0;
     if (!GetWindowSubclass(window, control_proc, 1, &token)) {
@@ -326,6 +468,42 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
         return;
     }
     const auto code = HIWORD(first);
+    if (node->kind == Kind::ComboBox && code == CBN_DROPDOWN) {
+        node->combo_open_selection = get_value(*node);
+        node->selection = node->combo_open_selection;
+        return;
+    }
+    if (node->kind == Kind::ComboBox && code == CBN_SELENDCANCEL) {
+        int selected = node->combo_open_selection;
+        if (selected >= 0 && !combo_item_enabled(*node, selected)) {
+            selected = -1;
+        }
+        // 不依赖 CLOSEUP 与 SELENDCANCEL 的通知顺序，取消恢复不是新的用户编辑。
+        set_value(*node, selected);
+        return;
+    }
+    if (node->kind == Kind::ComboBox && code == CBN_CLOSEUP) {
+        const int selected = get_value(*node);
+        if (selected >= 0 && !combo_item_enabled(*node, selected)) {
+            set_value(*node, -1);
+        } else {
+            node->selection = selected;
+        }
+        return;
+    }
+    if (node->kind == Kind::ComboBox && code == CBN_SELCHANGE) {
+        const int selected = get_value(*node);
+        if (selected >= 0 && !combo_item_enabled(*node, selected)) {
+            set_value(*node, node->selection);
+            return;
+        }
+        if (selected == node->selection) {
+            return;
+        }
+        node->selection = selected;
+        dispatch(token, Event::Change);
+        return;
+    }
     if (node->kind == Kind::Toolbar && code == 0 && LOWORD(first) && LOWORD(first) <= node->items.size()) {
         node->selection = LOWORD(first) - 1;
         dispatch(node->token, Event::Change);
@@ -336,7 +514,6 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
         return;
     }
     if ((node->kind == Kind::TextBox && code == EN_CHANGE) ||
-        (node->kind == Kind::ComboBox && code == CBN_SELCHANGE) ||
         (node->kind == Kind::ListBox && code == LBN_SELCHANGE)) {
         dispatch(token, Event::Change);
         return;
@@ -389,7 +566,7 @@ void create_control(Node& node, const std::string& text) {
         break;
     case Kind::ComboBox:
         class_name = L"COMBOBOX";
-        style |= CBS_DROPDOWNLIST | WS_VSCROLL;
+        style |= CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL;
         if (node.drop_down_rows) {
             style |= CBS_NOINTEGRALHEIGHT;
         }

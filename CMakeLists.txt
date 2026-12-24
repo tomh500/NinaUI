@@ -106,6 +106,8 @@ elseif(NINA_BUILD_TESTS)
     set_tests_properties(ui PROPERTIES TIMEOUT 20)
     # 在隐藏窗口中验证两套调用风格，避免键盘模拟和切换前台窗口。
     add_test(NAME api_styles COMMAND ui_test --styles-only)
+    add_test(NAME combo_items COMMAND ui_test --combo-items-only)
+    set_tests_properties(combo_items PROPERTIES LABELS quiet TIMEOUT 15)
     set_tests_properties(api_styles PROPERTIES TIMEOUT 15)
     set_tests_properties(core api_styles PROPERTIES LABELS quiet)
     nina_program(layout_test tests/layout.cpp)

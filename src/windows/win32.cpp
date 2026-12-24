@@ -275,6 +275,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
         case WM_DPICHANGED:
             refresh_dpi(*current, *reinterpret_cast<const RECT*>(second));
             return 0;
+        case WM_MEASUREITEM: {
+            auto* item = reinterpret_cast<MEASUREITEMSTRUCT*>(second);
+            if (item && item->CtlType == ODT_COMBOBOX) {
+                item->itemHeight = physical(20, window_dpi(window));
+                return TRUE;
+            }
+            break;
+        }
+        case WM_DRAWITEM:
+            if (second && draw_combo_item(token, *reinterpret_cast<DRAWITEMSTRUCT*>(second))) {
+                return TRUE;
+            }
+            break;
         case WM_COMMAND:
         case WM_HSCROLL:
             if (msg == WM_COMMAND && !second && HIWORD(first) == 0 && current->menu) {

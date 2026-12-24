@@ -20,6 +20,7 @@ void set_enabled(Node& node, bool enabled);
 void set_value(Node& node, int value);
 int get_value(Node& node);
 void replace_items(Node& node, const std::vector<std::string>& items, int selected);
+void refresh_combo_items(Node& node);
 void redraw(Node& node);
 void redraw(Node& node, Rect area);
 void set_backend(Node& node, GraphicsBackend backend);

@@ -135,6 +135,9 @@ int get_value(Node& node) {
 }
 
 void set_value(Node& node, int value) {
+    if (node.kind == Kind::ComboBox && value >= 0 && !combo_item_enabled(node, value)) {
+        throw UIError(Error::invalid_argument, "disabled ComboBox item");
+    }
     if (node.kind == Kind::TabView || node.kind == Kind::TableView || node.kind == Kind::TreeView) {
         select_view(node, value);
         return;
@@ -153,6 +156,7 @@ void set_value(Node& node, int value) {
     }
     case Kind::ComboBox:
         gtk_drop_down_set_selected(GTK_DROP_DOWN(node.handle), static_cast<guint>(value + 1));
+        node.selection = value;
         break;
     case Kind::Slider:
         gtk_range_set_value(GTK_RANGE(node.handle), value);
@@ -166,6 +170,109 @@ void set_value(Node& node, int value) {
     default:
         throw UIError(Error::unsupported, "set_value");
     }
+}
+
+namespace {
+void combo_setup(GtkSignalListItemFactory*, GtkListItem* item, gpointer) noexcept {
+    auto* label = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(label), 0);
+    gtk_list_item_set_child(item, label);
+}
+
+void combo_bind(GtkSignalListItemFactory*, GtkListItem* item, gpointer data) noexcept {
+    const auto node = find(token_from(data));
+    if (!node || node->destroying) {
+        return;
+    }
+    auto* label = gtk_list_item_get_child(item);
+    auto* text = GTK_STRING_OBJECT(gtk_list_item_get_item(item));
+    gtk_label_set_text(GTK_LABEL(label), gtk_string_object_get_string(text));
+    const auto position = gtk_list_item_get_position(item);
+    bool enabled = position == 0;
+    if (position != GTK_INVALID_LIST_POSITION && position > 0) {
+        enabled = combo_item_enabled(*node, static_cast<int>(position) - 1);
+    }
+    gtk_widget_set_sensitive(label, enabled);
+    gtk_list_item_set_selectable(item, enabled);
+    gtk_list_item_set_activatable(item, enabled);
+}
+
+void move_combo_selection(Node& node, int first, int step) {
+    const int selected = next_combo_item(node, first, step);
+    if (selected >= 0 && selected != get_value(node)) {
+        node.updating = true;
+        set_value(node, selected);
+        node.updating = false;
+        dispatch(node.token, Event::Change);
+    }
+}
+
+gboolean combo_key(GtkEventControllerKey*, guint key, guint, GdkModifierType modifiers, gpointer data) noexcept {
+    try {
+        const auto node = find(token_from(data));
+        if (!node || node->destroying || node->updating || !has_disabled_combo_items(*node) ||
+            (modifiers & GDK_ALT_MASK) != 0) {
+            return false;
+        }
+        const int selected = get_value(*node);
+        if (key == GDK_KEY_Down || key == GDK_KEY_Page_Down) {
+            move_combo_selection(*node, selected + 1, 1);
+            return true;
+        }
+        if (key == GDK_KEY_Up || key == GDK_KEY_Page_Up) {
+            int first = selected - 1;
+            if (selected < 0) {
+                first = static_cast<int>(node->items.size()) - 1;
+            }
+            move_combo_selection(*node, first, -1);
+            return true;
+        }
+        if (key == GDK_KEY_Home) {
+            move_combo_selection(*node, 0, 1);
+            return true;
+        }
+        if (key == GDK_KEY_End) {
+            move_combo_selection(*node, static_cast<int>(node->items.size()) - 1, -1);
+            return true;
+        }
+    } catch (...) {
+        capture_exception();
+        return true;
+    }
+    return false;
+}
+
+gboolean combo_scroll(GtkEventControllerScroll*, double, double dy, gpointer data) noexcept {
+    try {
+        const auto node = find(token_from(data));
+        if (!node || node->destroying || node->updating || !has_disabled_combo_items(*node)) {
+            return false;
+        }
+        if (dy > 0) {
+            move_combo_selection(*node, get_value(*node) + 1, 1);
+        } else if (dy < 0) {
+            int first = get_value(*node) - 1;
+            if (get_value(*node) < 0) {
+                first = static_cast<int>(node->items.size()) - 1;
+            }
+            move_combo_selection(*node, first, -1);
+        }
+        return true;
+    } catch (...) {
+        capture_exception();
+        return true;
+    }
+}
+} // namespace
+
+void refresh_combo_items(Node& node) {
+    // 工厂使禁用行保持可见和灰显。选择通知仍核验公共状态，覆盖键盘与搜索路径。
+    auto* factory = gtk_signal_list_item_factory_new();
+    g_signal_connect(factory, "setup", G_CALLBACK(combo_setup), token_data(node));
+    g_signal_connect(factory, "bind", G_CALLBACK(combo_bind), token_data(node));
+    gtk_drop_down_set_factory(GTK_DROP_DOWN(node.handle), factory);
+    gtk_drop_down_set_list_factory(GTK_DROP_DOWN(node.handle), factory);
+    g_object_unref(factory);
 }
 
 void replace_items(Node& node, const std::vector<std::string>& items, int selected) {
@@ -331,7 +438,26 @@ void changed(GObject*, gpointer data) noexcept {
 }
 
 void selection_changed(GtkDropDown* dropdown, GParamSpec*, gpointer data) noexcept {
-    changed(G_OBJECT(dropdown), data);
+    try {
+        const auto node = find(token_from(data));
+        if (!node || node->destroying || node->updating) {
+            return;
+        }
+        const int selected = get_value(*node);
+        if (selected >= 0 && !combo_item_enabled(*node, selected)) {
+            node->updating = true;
+            set_value(*node, node->selection);
+            node->updating = false;
+            return;
+        }
+        if (selected == node->selection) {
+            return;
+        }
+        node->selection = selected;
+        changed(G_OBJECT(dropdown), data);
+    } catch (...) {
+        capture_exception();
+    }
 }
 
 void row_selected(GtkListBox* list, GtkListBoxRow*, gpointer data) noexcept {
@@ -369,6 +495,16 @@ void connect_control(Node& node) {
         break;
     case Kind::ComboBox:
         g_signal_connect(widget, "notify::selected", G_CALLBACK(selection_changed), data);
+        {
+            auto* key = gtk_event_controller_key_new();
+            gtk_event_controller_set_propagation_phase(key, GTK_PHASE_CAPTURE);
+            g_signal_connect(key, "key-pressed", G_CALLBACK(combo_key), data);
+            gtk_widget_add_controller(widget, key);
+            auto* scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+            gtk_event_controller_set_propagation_phase(scroll, GTK_PHASE_CAPTURE);
+            g_signal_connect(scroll, "scroll", G_CALLBACK(combo_scroll), data);
+            gtk_widget_add_controller(widget, scroll);
+        }
         break;
     case Kind::ListBox:
         g_signal_connect(widget, "row-selected", G_CALLBACK(row_selected), data);
@@ -457,6 +593,9 @@ void create_control(Node& node, const std::string& text) {
     }
     node.handle = widget;
     node.container = outer;
+    if (node.kind == Kind::ComboBox) {
+        refresh_combo_items(node);
+    }
     gtk_widget_set_size_request(outer, node.bounds.size.width, node.bounds.size.height);
     gtk_widget_set_sensitive(outer, node.enabled);
     gtk_widget_set_visible(outer, node.visible);

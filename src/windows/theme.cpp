@@ -84,6 +84,22 @@ void apply_font(Node& node, unsigned dpi) {
     // WM_SETFONT 借用字体。等同步消息返回后再释放先前的字体。
     SendMessageW(hwnd(node), WM_SETFONT, reinterpret_cast<WPARAM>(font->get()), TRUE);
     node.data = std::move(font);
+    if (node.kind == Kind::ComboBox) {
+        // 固定 owner-draw 行高不会随 WM_SETFONT 自动更新，按真实字体度量同步列表行。
+        const auto window = hwnd(node);
+        const auto dc = GetDC(window);
+        if (!dc) {
+            throw UIError(Error::native_failure, "ComboBox font DC");
+        }
+        const auto previous = SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)));
+        TEXTMETRICW metrics{};
+        const bool measured = GetTextMetricsW(dc, &metrics) != 0;
+        SelectObject(dc, previous);
+        ReleaseDC(window, dc);
+        if (!measured || SendMessageW(window, CB_SETITEMHEIGHT, 0, metrics.tmHeight + physical(4, dpi)) == CB_ERR) {
+            throw UIError(Error::native_failure, "ComboBox font height");
+        }
+    }
 }
 
 void apply_control_theme(Node& node, bool enabled) {
