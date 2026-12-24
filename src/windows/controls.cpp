@@ -471,17 +471,19 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
     }
     const auto code = HIWORD(first);
     if (node->kind == Kind::ComboBox && code == CBN_DROPDOWN) {
-        node->combo_open_selection = get_value(*node);
-        node->selection = node->combo_open_selection;
+        node->selection = get_value(*node);
         return;
     }
     if (node->kind == Kind::ComboBox && code == CBN_SELENDCANCEL) {
-        int selected = node->combo_open_selection;
+        const int selected = get_value(*node);
         if (selected >= 0 && !combo_item_enabled(*node, selected)) {
-            selected = -1;
+            set_value(*node, -1);
+        } else {
+            // 隐藏控件也会取消弹层，不能覆盖业务回调已经生效的新值。
+            // Escape 是否回滚由原生过程决定，返回后另行同步最终选择。
+            node->selection = selected;
+            node->combo_notified_selection = selected;
         }
-        // 不依赖 CLOSEUP 与 SELENDCANCEL 的通知顺序，取消恢复不是新的用户编辑。
-        set_value(*node, selected);
         return;
     }
     if (node->kind == Kind::ComboBox && code == CBN_CLOSEUP) {

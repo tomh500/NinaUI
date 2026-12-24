@@ -226,6 +226,17 @@ void combo_items() {
             }
             check(committed.value() == 2 && commits == before + 1, "close and commit notify exactly once");
         }
+        committed.value(0).on_change([&] {
+            ++commits;
+            committed.visible(false);
+            SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_SELENDCANCEL),
+                         reinterpret_cast<LPARAM>(handle));
+        });
+        const int before_hide = commits;
+        SendMessageW(handle, CB_SETCURSEL, 2, 0);
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_SELCHANGE),
+                     reinterpret_cast<LPARAM>(handle));
+        check(committed.value() == 2 && commits == before_hide + 1, "layout hide cancellation preserves commit");
         committed.value(0).on_change([&] { committed.destroy(); });
         SendMessageW(handle, CB_SETCURSEL, 2, 0);
         SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_CLOSEUP),
@@ -239,15 +250,15 @@ void combo_items() {
     notify();
     command(CBN_SELENDCANCEL);
     command(CBN_CLOSEUP);
-    check(combo.value() == 0 && node->selection == 0 && changes == 3, "cancel cache");
+    check(combo.value() == 2 && node->selection == 2 && changes == 3, "cancel synchronizes native value");
     command(CBN_DROPDOWN);
     SendMessageW(native, CB_SETCURSEL, 2, 0);
     command(CBN_CLOSEUP);
     command(CBN_SELENDCANCEL);
-    check(combo.value() == 0 && node->selection == 0 && changes == 3, "cancel after close cache");
-    SendMessageW(native, CB_SETCURSEL, 2, 0);
+    check(combo.value() == 2 && node->selection == 2 && changes == 3, "cancel after close synchronizes native");
+    SendMessageW(native, CB_SETCURSEL, 0, 0);
     notify();
-    check(combo.value() == 2 && changes == 4, "reselect after cancel");
+    check(combo.value() == 0 && changes == 4, "reselect after cancel");
     combo.value(0);
     command(CBN_DROPDOWN);
     combo.item_enabled(0, false);
@@ -255,7 +266,8 @@ void combo_items() {
     notify();
     command(CBN_SELENDCANCEL);
     command(CBN_CLOSEUP);
-    check(combo.value() == -1 && node->selection == -1 && changes == 5, "cancel disabled open value");
+    check(combo.value() == 2 && node->selection == 2 && changes == 5, "cancel does not restore disabled open value");
+    combo.value(-1);
     combo.on_change([&] {
         ++changes;
         combo.item_enabled(combo.value(), false);
