@@ -205,6 +205,35 @@ void combo_items() {
         SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(native), code),
                      reinterpret_cast<LPARAM>(native));
     };
+    {
+        auto committed = ui::create_combo_box(window, options);
+        const auto handle = static_cast<HWND>(ui::native::handle(committed));
+        int commits = 0;
+        committed.on_change([&] { ++commits; });
+        const std::vector<std::vector<int>> orders{
+            {CBN_CLOSEUP, CBN_SELCHANGE},
+            {CBN_CLOSEUP, CBN_SELENDOK},
+            {CBN_SELENDOK, CBN_CLOSEUP, CBN_SELCHANGE},
+            {CBN_SELCHANGE, CBN_CLOSEUP, CBN_SELENDOK}
+        };
+        for (const auto& order : orders) {
+            committed.value(0);
+            const int before = commits;
+            SendMessageW(handle, CB_SETCURSEL, 2, 0);
+            for (int code : order) {
+                SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), code),
+                             reinterpret_cast<LPARAM>(handle));
+            }
+            check(committed.value() == 2 && commits == before + 1, "close and commit notify exactly once");
+        }
+        committed.value(0).on_change([&] { committed.destroy(); });
+        SendMessageW(handle, CB_SETCURSEL, 2, 0);
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_CLOSEUP),
+                     reinterpret_cast<LPARAM>(handle));
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_SELENDOK),
+                     reinterpret_cast<LPARAM>(handle));
+        check(!committed.valid(), "late commit callback destruction");
+    }
     command(CBN_DROPDOWN);
     SendMessageW(native, CB_SETCURSEL, 2, 0);
     notify();

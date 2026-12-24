@@ -63,6 +63,7 @@ void set_value(Node& node, int value) {
         }
         if (node.kind == Kind::ComboBox) {
             node.selection = value;
+            node.combo_notified_selection = value;
         }
         break;
     }
@@ -307,6 +308,7 @@ LRESULT CALLBACK control_proc(HWND window, UINT msg, WPARAM first, LPARAM second
                                 set_value(*node, -1);
                             } else {
                                 node->selection = selected;
+                                node->combo_notified_selection = selected;
                             }
                         }
                         return result;
@@ -491,16 +493,18 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
         }
         return;
     }
-    if (node->kind == Kind::ComboBox && code == CBN_SELCHANGE) {
+    if (node->kind == Kind::ComboBox && (code == CBN_SELCHANGE || code == CBN_SELENDOK)) {
         const int selected = get_value(*node);
         if (selected >= 0 && !combo_item_enabled(*node, selected)) {
             set_value(*node, node->selection);
             return;
         }
-        if (selected == node->selection) {
+        if (selected == node->combo_notified_selection) {
+            node->selection = selected;
             return;
         }
         node->selection = selected;
+        node->combo_notified_selection = selected;
         dispatch(token, Event::Change);
         return;
     }

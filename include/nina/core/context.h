@@ -104,6 +104,8 @@ struct Node {
     // 按业务索引保存下拉项状态，平台弹层和公共入口共用，不删除灰色条目。
     std::vector<bool> item_enabled{};
     int combo_open_selection = -1;
+    // 原生关闭通知可能早于提交；恢复用缓存不能充当“业务已通知”的去重标记。
+    int combo_notified_selection = -1;
     std::string group{};
     std::function<void()> click;
     std::function<void()> change;
