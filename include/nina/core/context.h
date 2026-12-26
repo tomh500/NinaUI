@@ -101,6 +101,10 @@ struct Node {
     int maximum = 100;
     GraphicsBackend backend = GraphicsBackend::Auto;
     std::vector<std::string> items{};
+    // 按业务索引保存下拉项状态，平台弹层和公共入口共用，不删除灰色条目。
+    std::vector<bool> item_enabled{};
+    // 原生关闭通知可能早于提交；恢复用缓存不能充当“业务已通知”的去重标记。
+    int combo_notified_selection = -1;
     std::string group{};
     std::function<void()> click;
     std::function<void()> change;
@@ -115,6 +119,34 @@ struct Node {
     // 只在正在更新原生矩形时启用。同步重入只保留最后一个完整方案。
     std::optional<std::vector<Placement>> layout_queue;
 };
+
+inline bool combo_item_enabled(const Node& node, int index) {
+    if (index < 0 || index >= static_cast<int>(node.items.size())) {
+        return false;
+    }
+    if (index >= static_cast<int>(node.item_enabled.size())) {
+        return true;
+    }
+    return node.item_enabled[index];
+}
+
+inline int next_combo_item(const Node& node, int first, int step) {
+    for (int index = first; index >= 0 && index < static_cast<int>(node.items.size()); index += step) {
+        if (combo_item_enabled(node, index)) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+inline bool has_disabled_combo_items(const Node& node) {
+    for (bool enabled : node.item_enabled) {
+        if (!enabled) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // 跨线程只共享初始化门闩和序号。错误线程不会读写 UI 线程的容器。
 // 注册表持有记录，局部 shared_ptr 仅用于在回调重入期间延长记录本身的生命。

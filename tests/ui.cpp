@@ -12,6 +12,7 @@
 #error NinaUI must not introduce windows.h
 #endif
 #include <windows.h>
+#include <commctrl.h>
 #else
 #include <gtk/gtk.h>
 #endif
@@ -32,6 +33,11 @@ static_assert(std::is_same_v<decltype(std::declval<ui::CheckBox&>().text("box").
 static_assert(std::is_same_v<decltype(std::declval<ui::RadioButton&>().position({1, 2}).size({90, 30})
                                       .checked(true)), ui::RadioButton&>);
 bool from_other_file(const ui::Window& window);
+#ifdef _WIN32
+namespace NinaUI::detail::platform {
+void move_combo_selection(Node& node, int first, int step);
+}
+#endif
 
 namespace {
 void check(bool ok, const char* operation) {
@@ -155,6 +161,146 @@ void list_creation_rollback(ui::Window& window) {
           "item update replaced control or emitted change");
     replacement.text("B");
     check(replacement.value() == 1, "updated text lookup");
+}
+
+void combo_items() {
+    ui::Application app;
+    ui::Window window("Combo items", {400, 300});
+    ui::WidgetOptions options;
+    options.items = {"A", "B", "C", "D"};
+    auto combo = ui::create_combo_box(window, options);
+    int changes = 0;
+    combo.on_change([&] { ++changes; });
+    check(NINA_HAS_COMBO_ITEM_ENABLED == 1 && ui::get_item_enabled(combo, 1), "combo feature");
+    combo.value(1).item_enabled(1, false);
+    check(combo.value() == -1 && changes == 0 && combo.items().size() == 4, "disable current");
+    combo.value(0);
+    expect(ui::Error::invalid_argument, [&] { combo.value(1); });
+    expect(ui::Error::invalid_argument, [&] { ui::set_text(combo, "B"); });
+    expect(ui::Error::invalid_argument, [&] { ui::set_value(combo, 1); });
+    expect(ui::Error::invalid_argument, [&] { combo.item_enabled(-1, false); });
+    expect(ui::Error::invalid_argument, [&] { ui::get_item_enabled(combo, 4); });
+    check(combo.value() == 0 && changes == 0, "disabled assignment rollback");
+    combo.items({"A", "B2", "C", "D", "E"});
+    check(!combo.item_enabled(1) && combo.item_enabled(4) && combo.value() == 0, "replace state");
+    combo.item_text(1, "B");
+    check(!combo.item_enabled(1), "rename state");
+#ifdef _WIN32
+    const auto native = static_cast<HWND>(ui::native::handle(combo));
+    const auto parent = static_cast<HWND>(ui::native::handle(window));
+    const auto notify = [&] {
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(native), CBN_SELCHANGE),
+                     reinterpret_cast<LPARAM>(native));
+    };
+    check(SendMessageW(native, CB_SETCURSEL, 1, 0) == CB_ERR && combo.value() == 0, "native disabled index");
+    SendMessageW(native, CB_SELECTSTRING, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(L"B"));
+    notify();
+    check(combo.value() == 0 && changes == 0, "native search disabled commit");
+    auto node = ui::detail::Access::node(combo);
+    ui::detail::platform::move_combo_selection(*node, 1, 1);
+    check(combo.value() == 2 && changes == 1, "direction skips disabled");
+    ui::detail::platform::move_combo_selection(*node, 1, -1);
+    check(combo.value() == 0 && changes == 2, "reverse skips disabled");
+    const auto command = [&](int code) {
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(native), code),
+                     reinterpret_cast<LPARAM>(native));
+    };
+    {
+        auto committed = ui::create_combo_box(window, options);
+        const auto handle = static_cast<HWND>(ui::native::handle(committed));
+        int commits = 0;
+        committed.on_change([&] { ++commits; });
+        const std::vector<std::vector<int>> orders{
+            {CBN_CLOSEUP, CBN_SELCHANGE},
+            {CBN_CLOSEUP, CBN_SELENDOK},
+            {CBN_SELENDOK, CBN_CLOSEUP, CBN_SELCHANGE},
+            {CBN_SELCHANGE, CBN_CLOSEUP, CBN_SELENDOK}
+        };
+        for (const auto& order : orders) {
+            committed.value(0);
+            const int before = commits;
+            SendMessageW(handle, CB_SETCURSEL, 2, 0);
+            for (int code : order) {
+                SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), code),
+                             reinterpret_cast<LPARAM>(handle));
+            }
+            check(committed.value() == 2 && commits == before + 1, "close and commit notify exactly once");
+        }
+        committed.value(0).on_change([&] {
+            ++commits;
+            committed.visible(false);
+            SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_SELENDCANCEL),
+                         reinterpret_cast<LPARAM>(handle));
+        });
+        const int before_hide = commits;
+        SendMessageW(handle, CB_SETCURSEL, 2, 0);
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_SELCHANGE),
+                     reinterpret_cast<LPARAM>(handle));
+        check(committed.value() == 2 && commits == before_hide + 1, "layout hide cancellation preserves commit");
+        committed.value(0).on_change([&] { committed.destroy(); });
+        SendMessageW(handle, CB_SETCURSEL, 2, 0);
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_CLOSEUP),
+                     reinterpret_cast<LPARAM>(handle));
+        SendMessageW(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(handle), CBN_SELENDOK),
+                     reinterpret_cast<LPARAM>(handle));
+        check(!committed.valid(), "late commit callback destruction");
+    }
+    command(CBN_DROPDOWN);
+    SendMessageW(native, CB_SETCURSEL, 2, 0);
+    notify();
+    command(CBN_SELENDCANCEL);
+    command(CBN_CLOSEUP);
+    check(combo.value() == 2 && node->selection == 2 && changes == 3, "cancel synchronizes native value");
+    command(CBN_DROPDOWN);
+    SendMessageW(native, CB_SETCURSEL, 2, 0);
+    command(CBN_CLOSEUP);
+    command(CBN_SELENDCANCEL);
+    check(combo.value() == 2 && node->selection == 2 && changes == 3, "cancel after close synchronizes native");
+    SendMessageW(native, CB_SETCURSEL, 0, 0);
+    notify();
+    check(combo.value() == 0 && changes == 4, "reselect after cancel");
+    combo.value(0);
+    command(CBN_DROPDOWN);
+    combo.item_enabled(0, false);
+    SendMessageW(native, CB_SETCURSEL, 2, 0);
+    notify();
+    command(CBN_SELENDCANCEL);
+    command(CBN_CLOSEUP);
+    check(combo.value() == 2 && node->selection == 2 && changes == 5, "cancel does not restore disabled open value");
+    combo.value(-1);
+    combo.on_change([&] {
+        ++changes;
+        combo.item_enabled(combo.value(), false);
+    });
+    SendMessageW(native, CB_SETCURSEL, 2, 0);
+    notify();
+    check(combo.value() == -1 && !combo.item_enabled(2) && changes == 6, "reentrant disable current");
+    combo.on_change({});
+    for (int index = 0; index < static_cast<int>(combo.items().size()); ++index) {
+        combo.item_enabled(index, false);
+    }
+    ui::detail::platform::move_combo_selection(*node, 0, 1);
+    check(combo.value() == -1, "all disabled");
+    combo.item_enabled(3, true).value(3);
+    combo.on_change([&] { combo.destroy(); });
+    combo.item_enabled(4, true);
+    ui::detail::platform::move_combo_selection(*node, 4, 1);
+    check(!combo.valid(), "destroy in selection callback");
+#else
+    auto* native = GTK_DROP_DOWN(ui::native::handle(combo));
+    gtk_drop_down_set_selected(native, 2);
+    check(combo.value() == 0 && changes == 0, "GTK disabled selection barrier");
+    gtk_drop_down_set_selected(native, 3);
+    check(combo.value() == 2 && changes == 1, "GTK enabled selection");
+#endif
+    auto replacement = ui::create_combo_box(window, options);
+    replacement.item_enabled(1, false).value(2).items({"A", "B"});
+    check(replacement.value() == -1 && !replacement.item_enabled(1), "removed selection and flags");
+    replacement.items({}).items({"N", "M"});
+    check(replacement.item_enabled(0) && replacement.item_enabled(1) && replacement.value() == -1, "empty reset");
+    replacement.value(-1);
+    window.destroy();
+    expect(ui::Error::destroyed, [&] { replacement.item_enabled(0, false); });
 }
 
 void controls() {
@@ -456,6 +602,11 @@ void exceptions() {
 
 int main(int argc, char* argv[]) {
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--combo-items-only") {
+            combo_items();
+            std::cout << "ComboBox item enable API OK\n";
+            return 0;
+        }
         styles();
         if (argc == 2 && std::string_view(argv[1]) == "--styles-only") {
             return 0;

@@ -40,6 +40,7 @@ void validate_control_bounds(const Node& child, Rect bounds, unsigned dpi);
 void position_control(Node& node, Rect bounds, unsigned dpi, bool scrolling = false);
 void scroll_message(Node& window, UINT message, WPARAM first);
 void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first);
+bool draw_combo_item(std::uint64_t parent, const DRAWITEMSTRUCT& item);
 void create_control(Node& node, const std::string& text);
 LRESULT view_notification(Node& parent, LPARAM notification);
 LRESULT chrome_message(Node& node, UINT message, WPARAM first, LPARAM second, bool& handled);

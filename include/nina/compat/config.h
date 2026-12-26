@@ -1,5 +1,8 @@
 ﻿#pragma once
 
+// 下拉框支持保留索引的单项启用状态；旧 SDK 可据此选择兼容入口。
+#define NINA_HAS_COMBO_ITEM_ENABLED 1
+
 // MSVC 未启用 /Zc:__cplusplus 时可能始终报告 199711L。
 // _MSVC_LANG 才反映实际 /std 选项。此分支只改变编译期检测，
 // 无运行时成本，也不改变对象布局。所有受支持版本准确报告后可移除。

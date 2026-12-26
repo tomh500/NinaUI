@@ -141,6 +141,9 @@ public:
         if (value < minimum || value > maximum) {
             throw UIError(Error::invalid_argument, "value");
         }
+        if (node->kind == Kind::ComboBox && value >= 0 && !detail::combo_item_enabled(*node, value)) {
+            throw UIError(Error::invalid_argument, "disabled ComboBox item");
+        }
         Update guard(*node);
         detail::platform::set_value(*node, value);
         return *this;
@@ -206,8 +209,16 @@ protected:
         }
         Update guard(*node);
         const int selected = detail::platform::get_value(*node);
+        auto enabled = node->item_enabled;
+        if (node->kind == detail::Kind::ComboBox) {
+            enabled.resize(items.size(), true);
+        }
         detail::platform::replace_items(*node, items, selected < static_cast<int>(items.size()) ? selected : -1);
         node->items.swap(items);
+        if (node->kind == detail::Kind::ComboBox) {
+            node->item_enabled.swap(enabled);
+            detail::platform::refresh_combo_items(*node);
+        }
     }
 
     void rename_item(int index, std::string text) {
@@ -243,6 +254,9 @@ private:
         node.items = options.items;
         if ((kind == Kind::ComboBox || kind == Kind::ListBox) && node.items.empty() && !options.text.empty()) {
             node.items.push_back(options.text);
+        }
+        if (kind == Kind::ComboBox) {
+            node.item_enabled.assign(node.items.size(), true);
         }
         node.minimum = options.minimum;
         node.maximum = options.maximum;
@@ -539,7 +553,45 @@ public:
         rename_item(index, std::move(text));
         return *this;
     }
+
+    /// @brief 查询单项是否启用，索引不包含平台的空白占位行。越界抛出 UIError。
+    bool item_enabled(int index) const {
+        auto node = record();
+        if (index < 0 || index >= static_cast<int>(node->items.size())) {
+            throw UIError(Error::invalid_argument, "item_enabled");
+        }
+        return detail::combo_item_enabled(*node, index);
+    }
+
+    /// @brief 灰显单项并禁止提交，保留其索引。禁用当前项静默清空为 -1。
+    /// @note value/text 选择禁用项抛出 invalid_argument，不改变选择、不触发 on_change。
+    /// items 替换按索引保留状态，新追加项启用；必须在 UI 线程调用。
+    ComboBox& item_enabled(int index, bool enabled) {
+        auto node = record();
+        if (index < 0 || index >= static_cast<int>(node->items.size()) || node->updating) {
+            throw UIError(Error::invalid_argument, "item_enabled");
+        }
+        const bool previous = std::exchange(node->updating, true);
+        try {
+            if (!enabled && detail::platform::get_value(*node) == index) {
+                detail::platform::set_value(*node, -1);
+            }
+            node->item_enabled[index] = enabled;
+            detail::platform::refresh_combo_items(*node);
+        } catch (...) {
+            node->updating = previous;
+            throw;
+        }
+        node->updating = previous;
+        return *this;
+    }
 };
+
+/// @brief 查询下拉框单项是否启用。
+inline bool get_item_enabled(const ComboBox& box, int index) { return box.item_enabled(index); }
+
+/// @brief 设置下拉框单项启用状态，不发 on_change；禁用当前项清空选择。
+inline void set_item_enabled(ComboBox& box, int index, bool enabled) { box.item_enabled(index, enabled); }
 
 /// @brief 读取下拉框全部选项的副本。
 inline std::vector<std::string> get_items(const ComboBox& box) { return box.items(); }

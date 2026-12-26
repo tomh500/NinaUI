@@ -26,6 +26,7 @@ void set_enabled(Node&, bool) { unavailable(); }
 void set_value(Node&, int) { unavailable(); }
 int get_value(Node&) { unavailable(); }
 void replace_items(Node&, const std::vector<std::string>&, int) { unavailable(); }
+void refresh_combo_items(Node&) { unavailable(); }
 void redraw(Node&) { unavailable(); }
 void redraw(Node&, Rect) { unavailable(); }
 void set_backend(Node&, GraphicsBackend) { unavailable(); }
