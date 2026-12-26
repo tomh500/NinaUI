@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "path.h"
+#include "../core/encoding.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -160,6 +161,7 @@ public:
     /// @brief 设置后续文字的字体。
     Canvas& font(const FontOptions& options) {
         positive(options.size);
+        detail::check_ui_text(options.family);
         font_ = options;
         return *this;
     }
@@ -238,11 +240,13 @@ public:
 
     /// @brief 在矩形内绘制 UTF-8 字符串。
     void draw_text(Rect rect, const std::string& text, Color color = colors::black) {
+        detail::check_ui_text(text);
         painter_.text(checked(rect), text, color, font_);
     }
 
     /// @brief 从 UTF-8 本地路径解码图片并缩放到目标矩形。
     void draw_image(Rect rect, const std::string& path) {
+        detail::check_ui_text(path);
         painter_.image(checked(rect), path);
     }
 

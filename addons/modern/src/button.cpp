@@ -24,6 +24,7 @@ thread_local bool resolved_dark = false;
 thread_local bool resolved = false;
 
 void validate(const Theme& value) {
+    NinaUI::detail::check_ui_text(value.font.family);
     if (value.radius < 0 || value.shadow_offset < 0 || value.shadow_offset > 8 ||
         !std::isfinite(value.font.size) || value.font.size <= 0 || value.font.family.empty()) {
         throw UIError(Error::invalid_argument, "modern::Theme");
@@ -45,6 +46,9 @@ Binding& bind(const NinaUI::detail::Owner& owner, bool window) {
 }
 
 void validate(const StyleProperties& value) {
+    if (value.font) {
+        NinaUI::detail::check_ui_text(value.font->family);
+    }
     const auto opaque = [](const std::optional<Color>& color) { return !color || color->alpha == 255; };
     if (!opaque(value.background) || !opaque(value.foreground) || !opaque(value.border) ||
         (value.radius && *value.radius < 0) ||

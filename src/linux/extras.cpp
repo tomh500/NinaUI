@@ -183,10 +183,14 @@ std::string open_file(Node& parent) {
     }
     // 用户可以在系统文件选择器中选择远端 URI。公共 API 只接收 UTF-8 本地路径。
     NativeString path(g_file_get_path(file.get()), g_free);
-    if (!path || !g_utf8_validate(path.get(), -1, nullptr)) {
+    if (!path) {
         throw UIError(Error::unsupported, "g_file_get_path");
     }
-    return path.get();
+    NativeString encoded(g_filename_to_utf8(path.get(), -1, nullptr, nullptr, nullptr), g_free);
+    if (!encoded) {
+        throw UIError(Error::unsupported, "filename encoding");
+    }
+    return encoded.get();
 }
 
 void set_opacity(Node& node, double opacity) {

@@ -60,6 +60,7 @@
         <ClInclude Include="..\include\nina\core\application.h" />
         <ClInclude Include="..\include\nina\core\context.h" />
         <ClInclude Include="..\include\nina\core\error.h" />
+        <ClInclude Include="..\include\nina\core\encoding.h" />
         <ClInclude Include="..\include\nina\core\key.h" />
         <ClInclude Include="..\include\nina\core\platform.h" />
         <ClInclude Include="..\include\nina\core\session.h" />

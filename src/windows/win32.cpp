@@ -34,6 +34,27 @@
 #endif
 #endif
 
+namespace NinaUI {
+std::string local_to_utf8(std::string_view text) {
+    if (text.empty()) {
+        return {};
+    }
+    if (text.size() > INT_MAX || text.find('\0') != std::string_view::npos) {
+        throw UIError(Error::invalid_argument, "local encoding");
+    }
+    const int size = static_cast<int>(text.size());
+    const int count = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, text.data(), size, nullptr, 0);
+    if (!count) {
+        throw UIError(Error::invalid_argument, "local encoding");
+    }
+    std::wstring wide_text(count, L'\0');
+    if (!MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, text.data(), size, wide_text.data(), count)) {
+        throw UIError(Error::native_failure, "local encoding");
+    }
+    return detail::platform::utf8(wide_text);
+}
+} // namespace NinaUI
+
 namespace NinaUI::detail::platform {
 
 // Win32 的宽字符接口使用 UTF-16。先查询所需长度再分配，避免把 UTF-8 字节数当作字符数。

@@ -29,10 +29,14 @@ gboolean receive_files(GtkDropTarget* target, const GValue* value, double, doubl
                 return false;
             }
             NativeString path(g_file_get_path(file), g_free);
-            if (!path || !g_path_is_absolute(path.get()) || !g_utf8_validate(path.get(), -1, nullptr)) {
+            if (!path || !g_path_is_absolute(path.get())) {
                 return false;
             }
-            paths.emplace_back(path.get());
+            NativeString encoded(g_filename_to_utf8(path.get(), -1, nullptr, nullptr, nullptr), g_free);
+            if (!encoded) {
+                return false;
+            }
+            paths.emplace_back(encoded.get());
         }
         return !paths.empty() && dispatch_files(token, std::move(paths));
     } catch (...) {

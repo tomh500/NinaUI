@@ -1,6 +1,12 @@
 #include <NinaUI>
 
 // 允许未移植的平台编译和链接同一应用。初始化明确失败，不创建虚构的窗口或事件。
+namespace NinaUI {
+std::string local_to_utf8(std::string_view) {
+    throw UIError(Error::backend_unavailable, "local encoding");
+}
+} // namespace NinaUI
+
 namespace NinaUI::detail::platform {
 namespace {
 [[noreturn]] void unavailable() {
