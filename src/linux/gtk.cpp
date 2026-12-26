@@ -4,6 +4,25 @@
 #include <cmath>
 #include "cairo.h"
 
+namespace NinaUI {
+std::string local_to_utf8(std::string_view text) {
+    if (text.empty()) {
+        return {};
+    }
+    if (text.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)()) ||
+        text.find('\0') != std::string_view::npos) {
+        throw UIError(Error::invalid_argument, "local encoding");
+    }
+    gsize consumed = 0;
+    detail::platform::NativeString result(g_locale_to_utf8(text.data(), static_cast<gssize>(text.size()),
+        &consumed, nullptr, nullptr), g_free);
+    if (!result || consumed != text.size()) {
+        throw UIError(Error::invalid_argument, "local encoding");
+    }
+    return result.get();
+}
+} // namespace NinaUI
+
 namespace NinaUI::detail::platform {
 
 void set_control_theme(Node&, std::optional<ControlTheme>) {
@@ -19,9 +38,7 @@ void set_control_paint(Node&, std::function<void(Canvas&, const ControlPaint&)>)
 }
 
 void check_utf8(const std::string& text) {
-    if (!g_utf8_validate(text.data(), static_cast<gssize>(text.size()), nullptr)) {
-        throw UIError(Error::invalid_argument, "UTF-8");
-    }
+    check_ui_text(text);
 }
 
 gpointer token_data(const Node& node) {
@@ -33,7 +50,7 @@ std::uint64_t token_from(gpointer data) {
     return GPOINTER_TO_SIZE(data);
 }
 
-void init() {
+void init(Abi_1_2_0_1) {
     if (!gtk_init_check()) {
         throw UIError(Error::backend_unavailable, "gtk_init_check");
     }

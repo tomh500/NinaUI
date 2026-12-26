@@ -12,6 +12,7 @@
         <ClInclude Include="..\include\nina\core\application.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\core\context.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\core\error.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\core\encoding.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\core\key.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\core\platform.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\core\session.h"><Filter>Public</Filter></ClInclude>

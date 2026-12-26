@@ -104,9 +104,17 @@ void attach_extra(Node& node) {
 }
 
 std::wstring text_of(HWND window) {
+    SetLastError(ERROR_SUCCESS);
     const auto length = GetWindowTextLengthW(window);
+    if ((!length && GetLastError() != ERROR_SUCCESS) || length == INT_MAX) {
+        throw UIError(Error::native_failure, "GetWindowTextLengthW");
+    }
     std::wstring value(static_cast<std::size_t>(length) + 1, L'\0');
+    SetLastError(ERROR_SUCCESS);
     const int copied = GetWindowTextW(window, value.data(), length + 1);
+    if (!copied && GetLastError() != ERROR_SUCCESS) {
+        throw UIError(Error::native_failure, "GetWindowTextW");
+    }
     value.resize(copied);
     return value;
 }
@@ -287,7 +295,7 @@ std::string extra_text(Node& node) {
         GETTEXTLENGTHEX length_options{GTL_NUMCHARS | GTL_PRECISE, 1200};
         const auto length = SendMessageW(hwnd(node), EM_GETTEXTLENGTHEX,
             reinterpret_cast<WPARAM>(&length_options), 0);
-        if (length < 0 || length > (std::numeric_limits<LONG>::max)() - 1) {
+        if (length < 0 || static_cast<unsigned long long>(length) >= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t)) {
             throw UIError(Error::native_failure, "RichText length");
         }
         std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');

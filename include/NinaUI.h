@@ -19,6 +19,7 @@
 #endif
 #endif
 
+#include "nina/core/encoding.h"
 #include "nina/core/platform.h"
 #include "nina/core/application.h"
 #include "nina/widgets/window.h"

@@ -4,7 +4,9 @@
 
 // 平台契约只传递标准 C++ 类型。每个构建仅编译一套系统实现，调用方不必引入 SDK 头文件。
 namespace NinaUI::detail::platform {
-void init();
+// 版本化入口使旧头文件与新静态库混用时在链接期失败。
+struct Abi_1_2_0_1 {};
+void init(Abi_1_2_0_1);
 void shutdown();
 void run();
 void create(Node& node, const std::string& text);

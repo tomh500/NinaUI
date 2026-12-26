@@ -18,6 +18,29 @@ Get the `latest stable release <https://github.com/tomh500/NinaUI/releases/lates
 Download the MSVC x64 SDK for existing Visual Studio projects, the source
 archive for ``NinaUI.sln`` and all examples, or the Ubuntu 26.04 x64 archive
 for the GTK build. Use matching headers and libraries from one release.
+The 1.2 development SDK uses versioned initialization and Modern symbols to
+catch incompatible header/library combinations at link time. Rebuild the
+application and all NinaUI-dependent static libraries together.
+
+String conversion and legacy SDK selection
+------------------------------------------
+
+Text uses UTF-8. Use ``to_utf8`` for UTF-16, native wide strings, and
+C++20 u8 literals, ``to_utf16`` for UTF-16 output, and ``is_valid_utf8``
+for validation. Use ``local_to_utf8`` only when input is known to be in the
+Windows ANSI code page or Linux locale encoding. UI strings reject embedded
+NUL bytes and malformed Unicode.
+
+CMake source consumers can opt into a complete old SDK via
+``NINA_LEGACY=ON``, ``NINA_LEGACY_VERSION=1.0.3`` (set the exact installed
+version), and ``NINA_LEGACY_SDK_DIR`` pointing to the matching directory
+containing ``NinaUIConfig.cmake``. Set these before ``add_subdirectory``.
+The standard targets refer to that SDK. Rebuild in a fresh build directory
+when switching ABI. With Visual Studio global vcpkg integration, disable it
+for the consuming target via ``VS_GLOBAL_VcpkgEnabled`` (or explicitly
+isolate its header and library paths). Other native VS consumers can select
+the matching legacy SDK through their include and library directories.
+
 
 Open NinaUI.sln in Visual Studio
 --------------------------------

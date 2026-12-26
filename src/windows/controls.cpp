@@ -195,6 +195,9 @@ std::string get_text(Node& node) {
     if (length == 0 && GetLastError() != ERROR_SUCCESS) {
         throw UIError(Error::native_failure, "GetWindowTextLengthW");
     }
+    if (length == INT_MAX) {
+        throw UIError(Error::invalid_argument, "window text too large");
+    }
     std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');
     SetLastError(ERROR_SUCCESS);
     const int count = GetWindowTextW(hwnd(node), text.data(), length + 1);

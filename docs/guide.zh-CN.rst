@@ -7,11 +7,38 @@ NinaUI 中文使用指南
 
 此指南适用于 NinaUI 1.1.0，涵盖原生控件、绘图组合、布局、主题与帧时钟。
 从旧版升级时，请同时更换头文件和静态库，然后重新构建应用。
+1.2 开发版对核心初始化及 Modern 符号增加 ABI 修订校验。若链接器报告
+ABI 修订不一致或找不到版本化符号，请检查包含目录和库目录是否来自同一份源码或 SDK。
+应用传给 NinaUI 的字符串必须为 UTF-8，其他来源（包括系统异常的 what()）
+要根据原始编码转换后再传入。
+
 项目采用 `MIT 许可证 <../LICENSE>`_。
 
 .. contents:: 本页导航
    :local:
    :depth: 1
+
+字符串转换与旧版 SDK
+--------------------
+
+``is_valid_utf8(text)`` 检查 UTF-8 字节是否合法，``to_utf8`` 支持
+UTF-16、系统宽字符串、C++17 和 C++20 的 u8 字面量。``to_utf16`` 可转换为 UTF-16。
+``local_to_utf8`` 只用于明确来自 Windows ANSI 代码页或 Linux 当前 locale 的字节。
+普通 UI 文本拒绝内嵌零字节和非法 Unicode，避免字符串截断。
+
+.. code-block:: cpp
+
+    auto title = NinaUI::to_utf8(u"星系调试台");
+    auto native = NinaUI::to_utf16(title);
+    auto valid = NinaUI::is_valid_utf8(title);
+
+Legacy 默认关闭。CMake 工程可在 add_subdirectory 之前开启
+``NINA_LEGACY=ON``、指定 ``NINA_LEGACY_VERSION``（例如实际安装的 1.0.3），
+并将 ``NINA_LEGACY_SDK_DIR`` 指向包含旧版 NinaUIConfig.cmake 的目录。
+核心及 Modern 目标会使用同一旧 SDK 的完整头文件和库。切换 ABI 请使用独立构建目录。
+若 Visual Studio 全局集成了 vcpkg，为消费目标设置
+``VS_GLOBAL_VcpkgEnabled 为 false``，防止另一套 NinaUI 被自动加入。
+原生 VS 工程可直接选择配套旧 SDK 的包含目录、库目录和运行库。
 
 用 Visual Studio 直接构建
 ----------------------------------

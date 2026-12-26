@@ -152,6 +152,8 @@ public:
     }
 
     void text(Rect bounds, const std::string& text, Color color, const FontOptions& font) override {
+        check_ui_text(text);
+        check_ui_text(font.family);
         if (bounds.size.width > (std::numeric_limits<int>::max)() / PANGO_SCALE) {
             throw UIError(Error::invalid_argument, "pango_layout_set_width");
         }
@@ -191,9 +193,16 @@ public:
     }
 
     void image(Rect bounds, const std::string& path) override {
+        check_ui_text(path);
+        // GTK 文件名编码可能由 G_FILENAME_ENCODING 指定。
+        std::unique_ptr<char, decltype(&g_free)> native_path(
+            g_filename_from_utf8(path.data(), static_cast<gssize>(path.size()), nullptr, nullptr, nullptr), g_free);
+        if (!native_path) {
+            throw UIError(Error::invalid_argument, "filename encoding");
+        }
         // 加载失败时 Cairo 返回带错误状态的 surface，仍要调用 destroy。
         std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)> surface(
-            cairo_image_surface_create_from_png(path.c_str()), cairo_surface_destroy);
+            cairo_image_surface_create_from_png(native_path.get()), cairo_surface_destroy);
         if (cairo_surface_status(surface.get()) != CAIRO_STATUS_SUCCESS) {
             throw UIError(Error::native_failure, "cairo_image_surface_create_from_png");
         }
