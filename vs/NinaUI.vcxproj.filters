@@ -19,6 +19,7 @@
         <ClInclude Include="..\include\nina\graphics\canvas.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\graphics\path.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\controls.h"><Filter>Public</Filter></ClInclude>
+        <ClInclude Include="..\include\nina\widgets\button_drawing.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\layout.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\menu.h"><Filter>Public</Filter></ClInclude>
         <ClInclude Include="..\include\nina\widgets\views.h"><Filter>Public</Filter></ClInclude>

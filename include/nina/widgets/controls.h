@@ -338,6 +338,9 @@ public:
 };
 } // namespace detail
 
+class ButtonCanvas;
+struct ButtonGraphic;
+
 /// @brief 原生按钮。
 class Button final : public detail::TypedWidget<Button> {
 public:
@@ -371,6 +374,16 @@ public:
         detail::cancel_frame(*node);
         return *this;
     }
+
+    /// @brief 安装单参数绘制回调，空回调恢复原生外观。
+    Button& set_drawing(std::function<void(ButtonCanvas&)> paint,
+                        GraphicsBackend backend = GraphicsBackend::Auto);
+    /// @brief 以当前按钮尺寸为设计范围安装图形。
+    Button& set_drawing(Drawing drawing, GraphicsBackend backend = GraphicsBackend::Auto);
+    /// @brief 安装自带设计尺寸的图形，保持当前控件尺寸。
+    Button& set_drawing(ButtonGraphic graphic, GraphicsBackend backend = GraphicsBackend::Auto);
+    /// @brief 恢复原生外观并取消动画，保留点击事件。
+    Button& clear_drawing() { return on_paint({}); }
 
     /// @brief 请求系统重绘此按钮，位置和尺寸随原生控件自动更新。
     void redraw() {

@@ -582,6 +582,97 @@ GTK 下拉框会额外显示一个空白占位行。设置 ``text(value)`` 会�
 普通 GDI 仍支持路径和裁剪，使用渐变会收到 ``unsupported``。不同引擎对透明度变化的插值
 可能不同。需要淡出时，让两端使用相同的 RGB，只改变 alpha。
 
+创建时直接画按钮（1.2 开发版）
+----------------------------------------
+
+绘图回调只负责当前帧。把业务动作放在点击回调中，窗口恢复或焦点改变时就不会重复执行。
+
+.. code-block:: cpp
+
+    #include <NinaUI>
+    namespace ui = NinaUI;
+
+    int main() {
+        ui::init();
+        auto window = ui::create_window("直接绘图", {160, 32});
+        auto button = ui::create_button(window, "启动", [](auto& g) {
+            auto ink = ui::pressed(g) ? ui::Color{0, 65, 125} : ui::Color{0, 95, 184};
+            if (!ui::enabled(g)) ink = {110, 110, 110};
+            ui::fill_round_rect(g, 8, ink);
+            ui::draw_text_center(g, ui::colors::white);
+            if (ui::focused(g)) {
+                ui::draw_rect(g.canvas(), {{3, 3}, {154, 26}}, ui::colors::white);
+            }
+        });
+        ui::on_click(button, [&] { ui::set_text(button, "已启动"); });
+        ui::show(window);
+        const int code = ui::run();
+        ui::shutdown();
+        return code;
+    }
+
+``g.pressed()`` 与 ``ui::pressed(g)`` 等价。用 ``g.bounds()`` 读取本地范围，
+``g.text()`` 获取标签，``g.canvas()`` 调用完整画布接口。这些引用只在本帧有效。
+需要自定尺寸时，将第二个参数改为带文字和尺寸的 ``WidgetOptions``。
+第三个参数也可直接传入 ``Drawing``，以初始尺寸（默认 160 × 32）为设计范围，
+调整大小后等比居中并裁剪到客户区。透明区域仍可点击。请给图形按钮提供有意义的文字作为无障碍名称。
+
+引入 ``<NinaModern>`` 并链接 Modern 后，还可以使用下面两种预设。
+
+.. code-block:: cpp
+
+    auto start = ui::create_button(window, "启动", ui::modern::primary);
+    auto star = ui::create_button(window, "收藏", ui::hexagram(60));
+    ui::set_position(star, {0, 40});
+
+六芒星默认边长 60，使用静态图形。需要焦点提示、按压或禁用反馈时请在绘图回调中按状态绘制。
+``modern::apply``、``modern::set_style(button, style)`` 和 ``button.on_paint(...)``
+以后一次安装的绘制为准，替换时取消原动画请求。``modern::clear_style(button)`` 只清除局部规则，
+``button.on_paint({})`` 恢复系统外观。两者都保留点击回调。
+
+在已有按钮上切换绘图
+----------------------------------------
+
+只需安装一次点击事件。下面的函数可从不同事件中调用，传入同一个按钮或多个按钮，
+都不会改变控件的位置、大小或文字。回调捕获的数据须在绘制时仍然有效。
+
+.. code-block:: cpp
+
+    void show_status(ui::Button& button, bool busy) {
+        if (!busy) {
+            ui::clear_drawing(button);
+            return;
+        }
+        ui::set_drawing(button, [](ui::ButtonCanvas& g) {
+            auto face = g.pressed() ? ui::Color{12, 68, 96} : ui::Color{18, 95, 134};
+            g.fill_round_rect(6, face);
+            g.draw_text_center(ui::colors::white);
+        });
+    }
+
+也可以写成 ``button.set_drawing(face)`` 和 ``button.clear_drawing()``。
+用 ``ui::set_drawing(button, drawing)`` 安装普通 ``Drawing`` 时，当前按钮大小就是设计尺寸。
+希望同一图形在不同宽高的按钮中保持比例时，用核心库提供的 ``ButtonGraphic`` 指定尺寸。
+
+.. code-block:: cpp
+
+    ui::ButtonGraphic mark{{24, 24}, ui::Drawing([](ui::Canvas& canvas) {
+        ui::set_stroke_width(canvas, 2);
+        ui::draw_line(canvas, {3, 12}, {10, 19}, ui::colors::black);
+        ui::draw_line(canvas, {10, 19}, {21, 5}, ui::colors::black);
+    })};
+    ui::WidgetOptions options;
+    options.text = "确认";
+    options.size = {96, 40};
+    auto confirm = ui::create_button(window, options, mark);
+
+这里按钮实际大小为 96 × 40，图形按 24 × 24 的设计范围等比缩放到 40 × 40 并居中。
+只传文字和图形时，按钮初始大小取图形设计尺寸。设计宽高必须为正。
+链接 Modern 后，同一份配置也可以传给 ``ui::create_button(window, options, ui::modern::primary)``。
+对已有按钮调用 ``ui::modern::apply(button)`` 可重新启用主题和保留的局部规则。
+绘制回调中切换外观后，旧回调的下一帧请求会被忽略。绘制抛出异常会取消该次绘制所属的动画，
+异常仍由原有事件循环处理。
+
 让绘图跟随可点击、可拖动的按钮
 ----------------------------------------
 
