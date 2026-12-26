@@ -7,12 +7,14 @@
 namespace NinaUI::modern {
 namespace {
 using Clock = std::chrono::steady_clock;
+struct Transition;
 struct Binding {
     std::weak_ptr<NinaUI::detail::Node> node;
     bool window;
     std::optional<ButtonStyle> style;
     Style role = Style::Accent;
     GraphicsBackend backend = GraphicsBackend::Auto;
+    std::weak_ptr<Transition> active;
 };
 // 注册弱记录而非包装对象地址，支持对象移动、父窗口提前销毁和 ID 重用。
 thread_local std::vector<Binding> bindings;
@@ -37,7 +39,7 @@ Binding& bind(const NinaUI::detail::Owner& owner, bool window) {
             return binding;
         }
     }
-    bindings.push_back({node, window, {}, Style::Accent, GraphicsBackend::Auto});
+    bindings.push_back({node, window, {}, Style::Accent, GraphicsBackend::Auto, {}});
     return bindings.back();
 }
 
@@ -167,7 +169,8 @@ Button& paint_button(Button& button, Style style, const Theme& fixed_theme, bool
         throw UIError(Error::invalid_argument, "modern::Theme::radius");
     }
     const auto token = NinaUI::detail::Access::node(button)->token;
-    return button.on_paint([style, fixed_theme, global, token, transition = Transition{}](Canvas& canvas,
+    auto transition = std::make_shared<Transition>();
+    button.on_paint([style, fixed_theme, global, token, transition](Canvas& canvas,
                                                                     const ButtonPaint& state) mutable {
         const auto theme = global ? modern::theme() : fixed_theme;
         const auto properties = global ? resolve_style(token, state) : StyleProperties{};
@@ -186,7 +189,7 @@ Button& paint_button(Button& button, Style style, const Theme& fixed_theme, bool
             target = accent ? mix(face, theme.on_accent, 0.10f) : mix(face, theme.accent, 0.07f);
         }
         target = properties.background.value_or(target);
-        auto background = transition.update(canvas, target, properties.motion.value_or(theme.motion) && state.enabled,
+        auto background = transition->update(canvas, target, properties.motion.value_or(theme.motion) && state.enabled,
                                             theme.frame_clock);
         canvas.fill_rect(bounds, theme.surface);
         if (size.width < 12 || size.height < 12) {
@@ -217,6 +220,15 @@ Button& paint_button(Button& button, Style style, const Theme& fixed_theme, bool
         auto font = properties.font.value_or(theme.font);
         canvas.font(font).draw_text(area, state.text, ink);
     }, backend);
+    // 旧回调的捕获对象析构时可能重入并改变 bindings，安装完成后重新查找。
+    if (transition.use_count() == 1) {
+        return button;
+    }
+    auto& binding = bind(button, false);
+    binding.role = style;
+    binding.backend = backend;
+    binding.active = transition;
+    return button;
 }
 Theme dark_theme() {
     Theme value;
@@ -281,7 +293,7 @@ void refresh() {
 #endif
     for (const auto& binding : targets) {
         auto node = binding.node.lock();
-        if (node && !node->destroying && node->handle) {
+        if ((binding.window || !binding.active.expired()) && node && !node->destroying && node->handle) {
             NinaUI::detail::platform::redraw(*node);
         }
     }
@@ -319,18 +331,12 @@ Window& apply(Window& window) {
 }
 
 Button& apply(Button& button, Style style, GraphicsBackend backend) {
-    auto& binding = bind(button, false);
-    binding.role = style;
-    binding.backend = backend;
     return paint_button(button, style, theme(), true, backend);
 }
 
 Button& apply(Button& button, Style style, const Theme& value, GraphicsBackend backend) {
     NinaUI::detail::require_thread();
     validate(value);
-    auto& binding = bind(button, false);
-    binding.role = style;
-    binding.backend = backend;
     return paint_button(button, style, value, false, backend);
 }
 void set_style(Button& button, const ButtonStyle& style) {
@@ -338,10 +344,10 @@ void set_style(Button& button, const ButtonStyle& style) {
     validate(style);
     auto& binding = bind(button, false);
     auto checked = style;
-    binding.style = std::move(checked);
     const auto role = binding.role;
     const auto backend = binding.backend;
     apply(button, role, backend);
+    bind(button, false).style = std::move(checked);
 }
 
 ButtonStyle get_style(const Button& button) {

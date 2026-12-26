@@ -9,6 +9,8 @@
 namespace NinaUI::modern {
 /// @brief 按钮的配色角色，保留原生按钮的输入行为。
 enum class Style { Standard, Accent };
+/// @brief 创建跟随全局主题的强调按钮。
+inline constexpr Style primary = Style::Accent;
 /// @brief 明暗配色选择，System 在 refresh_system_theme 时查询系统。
 enum class ThemeMode { Light, Dark, System };
 
@@ -86,3 +88,34 @@ Button& apply(Button& button, Style style = Style::Accent,
 Button& apply(Button& button, Style style, const Theme& theme,
               GraphicsBackend backend = GraphicsBackend::Auto);
 } // namespace NinaUI::modern
+
+namespace NinaUI {
+/// @brief 直接用 Modern 角色创建按钮，后续可用 modern::set_style 局部覆盖。
+inline Button create_button(Window& parent, const WidgetOptions& options, modern::Style style) {
+    auto button = create_button(parent, options);
+    modern::apply(button, style);
+    return button;
+}
+
+/// @brief 以 UTF-8 标签和 Modern 角色创建原生按钮。
+template <typename Text, std::enable_if_t<std::is_convertible_v<Text, std::string>, int> = 0>
+inline Button create_button(Window& parent, Text&& label, modern::Style style) {
+    WidgetOptions options;
+    options.text = std::forward<Text>(label);
+    return create_button(parent, options, style);
+}
+
+/// @brief 创建正方形六芒星图形，边长为正的逻辑像素数。
+inline ButtonGraphic hexagram(int side = 60, Color color = {0, 95, 184}) {
+    if (side <= 0) {
+        throw UIError(Error::invalid_argument, "hexagram");
+    }
+    Path star;
+    star.move_to({50, 4}).line_to({90, 73}).line_to({10, 73}).close();
+    star.move_to({50, 96}).line_to({10, 27}).line_to({90, 27}).close();
+    return {{side, side}, Drawing([star = std::move(star), side, color](Canvas& canvas) {
+        canvas.scale(side / 100.0f, side / 100.0f);
+        canvas.stroke_width(4).draw_path(star, color);
+    })};
+}
+} // namespace NinaUI

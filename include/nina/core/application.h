@@ -53,8 +53,14 @@ inline void paint(Node& node, Painter& painter) {
     if (callback && !node.destroying) {
         Canvas canvas(painter);
         const auto revision = node.frame_revision;
-        callback(canvas);
-        canvas.finish();
+        try {
+            callback(canvas);
+            canvas.finish();
+        } catch (...) {
+            // 只撤销失败帧自己的请求，保留重入后新回调的动画。
+            finish_frame(node, revision, false, canvas.clock_);
+            throw;
+        }
         finish_frame(node, revision, canvas.next_frame_, canvas.clock_);
     }
 }
@@ -65,8 +71,13 @@ inline void paint_button(Node& node, Painter& painter, ButtonPaint state) {
         Canvas canvas(painter);
         const auto revision = node.frame_revision;
         state.backend = node.backend;
-        callback(canvas, state);
-        canvas.finish();
+        try {
+            callback(canvas, state);
+            canvas.finish();
+        } catch (...) {
+            finish_frame(node, revision, false, canvas.clock_);
+            throw;
+        }
         finish_frame(node, revision, canvas.next_frame_, canvas.clock_);
     }
 }

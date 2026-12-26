@@ -24,6 +24,7 @@
 #include "nina/widgets/window.h"
 #include "nina/widgets/menu.h"
 #include "nina/widgets/controls.h"
+#include "nina/widgets/button_drawing.h"
 #include "nina/widgets/views.h"
 #include "nina/widgets/extras.h"
 #include "nina/widgets/containers.h"
