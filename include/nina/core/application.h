@@ -373,7 +373,7 @@ public:
             throw UIError(Error::already_initialized, "Application");
         }
         try {
-            detail::platform::init();
+            detail::platform::init(detail::platform::Abi_1_2_0_1{});
             detail::initialized = true;
             detail::quitting = false;
             detail::exit_code = 0;

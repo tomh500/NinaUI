@@ -18,6 +18,9 @@ Get the `latest stable release <https://github.com/tomh500/NinaUI/releases/lates
 Download the MSVC x64 SDK for existing Visual Studio projects, the source
 archive for ``NinaUI.sln`` and all examples, or the Ubuntu 26.04 x64 archive
 for the GTK build. Use matching headers and libraries from one release.
+The 1.2 development SDK uses versioned initialization and Modern symbols to
+catch incompatible header/library combinations at link time. Rebuild the
+application and all NinaUI-dependent static libraries together.
 
 Open NinaUI.sln in Visual Studio
 --------------------------------

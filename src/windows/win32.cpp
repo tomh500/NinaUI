@@ -48,7 +48,7 @@ std::wstring wide(const std::string& text) {
     const int bytes = static_cast<int>(text.size());
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes, nullptr, 0);
     if (!count) {
-        throw UIError(Error::invalid_argument, "MultiByteToWideChar");
+        throw UIError(Error::invalid_argument, "MultiByteToWideChar (invalid UTF-8)");
     }
     std::wstring result(count, L'\0');
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes, result.data(), count)) {
@@ -338,7 +338,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT msg, WPARAM first, LPARAM second)
     return DefWindowProcW(window, msg, first, second);
 }
 
-void init() {
+void init(Abi_1_2_0_1) {
     INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX), ICC_BAR_CLASSES | ICC_PROGRESS_CLASS |
         ICC_TAB_CLASSES | ICC_TREEVIEW_CLASSES | ICC_LISTVIEW_CLASSES | ICC_DATE_CLASSES | ICC_UPDOWN_CLASS};
     if (!InitCommonControlsEx(&controls)) {

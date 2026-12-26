@@ -7,6 +7,7 @@
 #endif
 
 namespace NinaUI::modern {
+inline namespace abi_1_2_0_1 {
 /// @brief 按钮的配色角色，保留原生按钮的输入行为。
 enum class Style { Standard, Accent };
 /// @brief 创建跟随全局主题的强调按钮。
@@ -87,6 +88,7 @@ Button& apply(Button& button, Style style = Style::Accent,
 /// @brief 为单个按钮设置独立配色。button.on_paint({}) 可恢复系统外观。
 Button& apply(Button& button, Style style, const Theme& theme,
               GraphicsBackend backend = GraphicsBackend::Auto);
+} // namespace abi_1_2_0_1
 } // namespace NinaUI::modern
 
 namespace NinaUI {

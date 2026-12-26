@@ -5,6 +5,7 @@
 #include <unordered_set>
 
 namespace NinaUI::modern {
+inline namespace abi_1_2_0_1 {
 namespace {
 using Clock = std::chrono::steady_clock;
 struct Transition;
@@ -376,4 +377,5 @@ void clear_style(Window& window) {
     bind(window, true).style.reset();
     refresh();
 }
+} // namespace abi_1_2_0_1
 } // namespace NinaUI::modern

@@ -8,7 +8,7 @@ namespace {
 }
 } // namespace
 
-void init() { unavailable(); }
+void init(Abi_1_2_0_1) { unavailable(); }
 Key translate_key(unsigned) noexcept { return Key::Unknown; }
 void prepare_timers() {}
 void shutdown() {}

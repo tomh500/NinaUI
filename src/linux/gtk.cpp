@@ -33,7 +33,7 @@ std::uint64_t token_from(gpointer data) {
     return GPOINTER_TO_SIZE(data);
 }
 
-void init() {
+void init(Abi_1_2_0_1) {
     if (!gtk_init_check()) {
         throw UIError(Error::backend_unavailable, "gtk_init_check");
     }

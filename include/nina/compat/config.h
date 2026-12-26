@@ -1,5 +1,10 @@
 ﻿#pragma once
 
+// ABI 修订须与核心平台入口及 Modern 的内联命名空间同步更新。
+#if defined(_MSC_VER)
+#pragma detect_mismatch("NinaUI_ABI", "1.2.0-1")
+#endif
+
 // 下拉框支持保留索引的单项启用状态；旧 SDK 可据此选择兼容入口。
 #define NINA_HAS_COMBO_ITEM_ENABLED 1
 
