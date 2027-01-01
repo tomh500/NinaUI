@@ -206,6 +206,49 @@ public:
         rounded_rect(checked(rect), radius, color, true);
     }
 
+    /// @brief 以线性渐变填充圆角矩形。支持 GDI+、Direct2D 和 Cairo。
+    void fill_rounded_rect(Rect rect, int radius, const LinearGradient& gradient) {
+        checked(rect);
+        const int r = detail::corner_diameter(rect.size, radius) / 2;
+        if (!r) {
+            fill_rect(rect, gradient);
+            return;
+        }
+        const int x = rect.position.x;
+        const int y = rect.position.y;
+        const int right = x + rect.size.width;
+        const int bottom = y + rect.size.height;
+        // 四分之一圆的贝塞尔控制点到切点的距离约为 0.552285 倍半径。
+        const int k = static_cast<int>(r * 0.5522847498 + 0.5);
+        Path path;
+        path.move_to({x + r, y}).line_to({right - r, y})
+            .cubic_to({right - r + k, y}, {right, y + r - k}, {right, y + r})
+            .line_to({right, bottom - r})
+            .cubic_to({right, bottom - r + k}, {right - r + k, bottom}, {right - r, bottom})
+            .line_to({x + r, bottom})
+            .cubic_to({x + r - k, bottom}, {x, bottom - r + k}, {x, bottom - r})
+            .line_to({x, y + r})
+            .cubic_to({x, y + r - k}, {x + r - k, y}, {x + r, y}).close();
+        fill_path(path, gradient);
+    }
+
+    /// @brief 从上到下填充渐变。起止点随矩形大小自动计算，半径为零时使用直角。
+    void fill_gradient(Rect rect, Color top, Color bottom, int radius = 0) {
+        checked(rect);
+        const auto origin = rect.position;
+        fill_rounded_rect(rect, radius, LinearGradient{origin, {origin.x, origin.y + rect.size.height}, top, bottom});
+    }
+
+    /// @brief 单行居中显示文字，绘制完毕后恢复字体与裁剪。
+    void draw_text_center(Rect rect, const std::string& text, Color color, FontOptions options = {}) {
+        checked(rect);
+        options.align = TextAlign::Center;
+        with_state([&](Canvas& canvas) {
+            canvas.clip_rect(rect);
+            canvas.font(options).draw_text(rect, text, color);
+        });
+    }
+
     /// @brief 在给定矩形内绘制椭圆轮廓。
     void draw_ellipse(Rect rect, Color color) {
         painter_.ellipse(checked(rect), color, width_, false);
@@ -457,6 +500,22 @@ inline void draw_rounded_rect(Canvas& canvas, Rect rect, int radius, Color color
 /// @brief 填充圆角矩形。半径为零时填充直角矩形。
 inline void fill_rounded_rect(Canvas& canvas, Rect rect, int radius, Color color) {
     canvas.fill_rounded_rect(rect, radius, color);
+}
+
+/// @copydoc Canvas::fill_rounded_rect(Rect,int,const LinearGradient&)
+inline void fill_rounded_rect(Canvas& canvas, Rect rect, int radius, const LinearGradient& gradient) {
+    canvas.fill_rounded_rect(rect, radius, gradient);
+}
+
+/// @copydoc Canvas::fill_gradient
+inline void fill_gradient(Canvas& canvas, Rect rect, Color top, Color bottom, int radius = 0) {
+    canvas.fill_gradient(rect, top, bottom, radius);
+}
+
+/// @copydoc Canvas::draw_text_center
+inline void draw_text_center(Canvas& canvas, Rect rect, const std::string& text, Color color,
+                             FontOptions font = {}) {
+    canvas.draw_text_center(rect, text, color, std::move(font));
 }
 
 /// @brief 绘制矩形的内切椭圆轮廓。

@@ -76,9 +76,11 @@ inline void check_ui_text(std::string_view text) {
 }
 }
 
-/// @brief 将 UTF-8 转为 UTF-16。非法编码抛出 invalid_argument。
-inline std::u16string to_utf16(std::string_view text) {
-    std::u16string result;
+namespace detail {
+template<class Unit>
+inline std::basic_string<Unit> decode_utf8(std::string_view text) {
+    static_assert(sizeof(Unit) == 2 || sizeof(Unit) == 4);
+    std::basic_string<Unit> result;
     result.reserve(text.size());
     std::size_t offset = 0;
     while (offset < text.size()) {
@@ -86,19 +88,19 @@ inline std::u16string to_utf16(std::string_view text) {
         if (!detail::next_utf8(text, offset, value)) {
             throw UIError(Error::invalid_argument, "UTF-8");
         }
-        if (value <= 0xffff) {
-            result.push_back(static_cast<char16_t>(value));
+        if (sizeof(Unit) == 4 || value <= 0xffff) {
+            result.push_back(static_cast<Unit>(value));
         } else {
             value -= 0x10000;
-            result.push_back(static_cast<char16_t>(0xd800 + (value >> 10)));
-            result.push_back(static_cast<char16_t>(0xdc00 + (value & 0x3ff)));
+            result.push_back(static_cast<Unit>(0xd800 + (value >> 10)));
+            result.push_back(static_cast<Unit>(0xdc00 + (value & 0x3ff)));
         }
     }
     return result;
 }
 
-/// @brief 将 UTF-16 转为 UTF-8。拒绝未成对的代理项。
-inline std::string to_utf8(std::u16string_view text) {
+template<class Unit>
+inline std::string encode_utf16(std::basic_string_view<Unit> text) {
     std::string result;
     result.reserve(text.size());
     for (std::size_t i = 0; i < text.size(); ++i) {
@@ -116,10 +118,28 @@ inline std::string to_utf8(std::u16string_view text) {
     return result;
 }
 
+} // namespace detail
+
+/// @brief 将 UTF-8 转为 UTF-16。非法编码抛出 invalid_argument。
+inline std::u16string to_utf16(std::string_view text) {
+    return detail::decode_utf8<char16_t>(text);
+}
+
+/// @brief 将 UTF-8 转为系统宽字符串。Windows 使用 UTF-16，Linux 使用 UTF-32。
+/// @note 保留内嵌零。传给以零结尾的系统接口前，应先排除内嵌零。
+inline std::wstring to_wide(std::string_view text) {
+    return detail::decode_utf8<wchar_t>(text);
+}
+
+/// @brief 将 UTF-16 转为 UTF-8。拒绝未成对的代理项。
+inline std::string to_utf8(std::u16string_view text) {
+    return detail::encode_utf16(text);
+}
+
 /// @brief 将系统宽字符串转换为 UTF-8（Windows UTF-16，Linux UTF-32）。
 inline std::string to_utf8(std::wstring_view text) {
     if constexpr (sizeof(wchar_t) == 2) {
-        return to_utf8(std::u16string(text.begin(), text.end()));
+        return detail::encode_utf16(text);
     } else {
         std::string result;
         result.reserve(text.size());
@@ -143,6 +163,12 @@ inline std::string to_utf8(std::string_view text) {
 }
 
 #if defined(__cpp_char8_t)
+/// @brief 直接将 C++20 的 u8 字面量转换成系统宽字符串。
+inline std::wstring to_wide(std::u8string_view text) {
+    if (text.empty()) { return {}; }
+    return to_wide(std::string_view(reinterpret_cast<const char*>(text.data()), text.size()));
+}
+
 /// @brief 复制 C++20 char8_t 字符串的 UTF-8 字节并校验。
 inline std::string to_utf8(std::u8string_view text) {
     std::string result(text.begin(), text.end());

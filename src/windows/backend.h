@@ -54,6 +54,8 @@ void prepare_frames();
 namespace NinaUI::detail::graphics {
 std::wstring font_family(const FontOptions& font);
 void select_backend(Node& node, GraphicsBackend requested);
-void render(Node& node, HDC dc, unsigned dpi);
+void release_gdiplus() noexcept;
+void draw_input_border(HDC dc, const RECT& bounds, int radius, Color edge, bool focused);
+void render(Node& node, HDC dc, unsigned dpi, Point offset = {});
 void render_buffered(Node& node, HDC target, const RECT* update = nullptr);
 } // namespace NinaUI::detail::graphics

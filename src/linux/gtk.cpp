@@ -2,6 +2,7 @@
 
 #include <gtk/gtk.h>
 #include <cmath>
+#include <map>
 #include "cairo.h"
 
 namespace NinaUI {
@@ -27,6 +28,99 @@ namespace NinaUI::detail::platform {
 
 void set_control_theme(Node&, std::optional<ControlTheme>) {
     throw UIError(Error::unsupported, "control_theme");
+}
+
+namespace {
+std::string modern_class(const Node& node) {
+    if (node.kind == Kind::Window) { return "nina-input-" + std::to_string(node.token); }
+    return "nina-modern-" + std::to_string(static_cast<int>(node.kind));
+}
+
+struct InputStyle {
+    GdkDisplay* display{};
+    std::string css;
+    std::weak_ptr<void> provider;
+};
+} // namespace
+
+void clear_modern_input(Node& node) {
+    const auto name = modern_class(node);
+    node.theme_brush.reset();
+    if (!node.destroying && node.handle) { gtk_widget_remove_css_class(GTK_WIDGET(node.handle), name.c_str()); }
+}
+
+void set_modern_inputs(Node& window, const ControlTheme& theme, Color border, Color accent, bool motion) {
+    auto* widget = GTK_WIDGET(window.handle);
+    auto* display = gtk_widget_get_display(widget);
+    const auto name = modern_class(window);
+    const auto prefix = "." + name + " ";
+    const auto rgb = [](Color c) {
+        return "rgb(" + std::to_string(c.red) + "," + std::to_string(c.green) + "," +
+               std::to_string(c.blue) + ")";
+    };
+    const auto base = "color:" + rgb(theme.foreground) + ";background:" + rgb(theme.background) + ";";
+    const auto field = base + "border:1px solid " + rgb(border) +
+                       ";border-radius:7px;box-shadow:none;outline:none;";
+    const auto scope = "." + name;
+    const auto track = "background:alpha(" + rgb(theme.foreground) + ",0.16);border:none;border-radius:99px;";
+    std::string css;
+    if (window.kind == Kind::Switch) {
+        css =
+        scope + " {" + track + "padding:3px;min-width:38px;min-height:16px;}" +
+        scope + ":checked {background:" + rgb(accent) + ";}" +
+        scope + " slider {background:white;border:none;border-radius:99px;box-shadow:none;}";
+    } else if (window.kind == Kind::ProgressBar || window.kind == Kind::Slider) {
+        css =
+        scope + " trough {" + track + "min-height:8px;}" +
+        scope + " progress, " + scope + " highlight {background:" + rgb(accent) +
+            ";border:none;border-radius:99px;min-height:8px;min-width:0;margin:0;padding:0;}" +
+        scope + " slider {background:" + rgb(accent) + ";border:2px solid " + rgb(theme.background) +
+            ";box-shadow:none;min-height:14px;min-width:14px;}";
+    } else if (window.kind == Kind::CheckBox || window.kind == Kind::RadioButton) {
+        const auto part = scope + (window.kind == Kind::CheckBox ? " check" : " radio");
+        css = scope + " {color:" + rgb(theme.foreground) + ";}" +
+              part + " {" + base + "border:1px solid " + rgb(border) + ";box-shadow:none;}" +
+              part + ":checked {color:" + rgb(theme.background) + ";border-color:" + rgb(accent) +
+                  ";background-color:" + rgb(accent) + ";}";
+    } else {
+        css =
+        prefix + "entry, " + prefix + "dropdown > button {" + field + "padding:0 10px;min-height:0;}" +
+        prefix + "entry > text {background:transparent;color:" + rgb(theme.foreground) + ";}" +
+        prefix + "entry > text > selection, " + prefix + "textview > text > selection {background:" +
+            rgb(accent) + ";color:" + rgb(theme.background) + ";}" +
+        prefix + "textview > text {" + base + "}" +
+        prefix + "entry:focus-within, " + prefix + "dropdown:focus-within > button {border-color:" +
+            rgb(accent) + ";box-shadow:inset 0 0 0 1px " + rgb(accent) + ";}" +
+        prefix + "entry:disabled, " + prefix + "dropdown:disabled > button {color:" + rgb(theme.disabled) + ";}";
+    }
+    // 窗口按容器隔离。显式启用的同类控件共享全局配色，最后一个释放时注销提供者。
+    static thread_local std::map<Kind, InputStyle> styles;
+    if (window.kind != Kind::Window) {
+        if (!motion) { css += scope + ", " + scope + " * {transition:none;animation:none;}"; }
+        const auto& style = styles[window.kind];
+        if (style.display == display && style.css == css) {
+            if (auto owner = style.provider.lock()) {
+                window.theme_brush = std::move(owner);
+                gtk_widget_add_css_class(widget, name.c_str());
+                return;
+            }
+        }
+    }
+    auto* provider = gtk_css_provider_new();
+    auto owner = std::shared_ptr<void>(provider, [display](void* value) {
+        gtk_style_context_remove_provider_for_display(display, GTK_STYLE_PROVIDER(value));
+        g_object_unref(value);
+    });
+#if GTK_CHECK_VERSION(4, 12, 0)
+    gtk_css_provider_load_from_string(provider, css.c_str());
+#else
+    gtk_css_provider_load_from_data(provider, css.c_str(), -1);
+#endif
+    gtk_style_context_add_provider_for_display(display, GTK_STYLE_PROVIDER(provider),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    if (window.kind != Kind::Window) { styles[window.kind] = {display, std::move(css), owner}; }
+    window.theme_brush = std::move(owner);
+    gtk_widget_add_css_class(widget, name.c_str());
 }
 
 FontMetrics message_font(const Node&) {
@@ -360,6 +454,7 @@ void destroy(Node& node) {
     node.handle = nullptr;
     node.container = nullptr;
     node.data.reset();
+    node.theme_brush.reset();
 }
 } // namespace NinaUI::detail::platform
 

@@ -335,6 +335,32 @@ struct Access {
     }
 };
 
+inline bool same_bounds(Rect a, Rect b) noexcept {
+    return a.position.x == b.position.x && a.position.y == b.position.y &&
+           a.size.width == b.size.width && a.size.height == b.size.height;
+}
+
+inline void set_child_bounds(Node& node, Rect requested, bool resize) {
+    auto& current = node.viewport ? *node.viewport : node.bounds;
+    const auto before = std::exchange(current, requested);
+    const int previous_height = node.preferred_height;
+    if (resize) { node.preferred_height = requested.size.height; }
+    try {
+        platform::set_bounds(node, requested);
+    } catch (...) {
+        if (!node.destroying && same_bounds(current, requested)) {
+            current = before;
+            if (resize) { node.preferred_height = previous_height; }
+        }
+        throw;
+    }
+    // WM_WINDOWPOSCHANGING 内的嵌套移动可能先完成，外层系统调用返回后须按最新矩形校正。
+    while (!node.destroying && node.handle && !same_bounds(current, requested)) {
+        requested = current;
+        platform::set_bounds(node, requested);
+    }
+}
+
 inline void resize(Node& node, Size size) {
     check_size(size);
     auto bounds = node.viewport.value_or(node.bounds);
@@ -353,8 +379,8 @@ inline void resize(Node& node, Size size) {
 }
 
 inline void show_node(Node& node, bool visible) {
-    platform::set_visible(node, visible);
     node.visible = visible;
+    platform::set_visible(node, visible);
 }
 
 inline void enable_node(Node& node, bool enabled) {

@@ -104,6 +104,29 @@ void scene(ui::Canvas& canvas, Backend backend) {
 
 void verify(Backend backend) {
     std::cout << "backend " << static_cast<int>(backend) << std::endl;
+    const auto rounded = nina_test::render(backend, [&](Painter& painter) {
+        ui::detail::Node node;
+        node.paint = [&](ui::Canvas& canvas) {
+            const ui::Rect area{{4, 4}, {84, 40}};
+            canvas.fill_rect({{}, {92, 48}}, ui::colors::white);
+            expect_error(ui::Error::invalid_argument, [&] {
+                canvas.fill_gradient({{0, INT32_MAX}, {20, 20}}, red, blue);
+            });
+            expect_error(ui::Error::invalid_argument, [&] { canvas.fill_gradient(area, red, blue, -1); });
+            if (backend == Backend::GDI) {
+                expect_error(ui::Error::unsupported, [&] { ui::fill_gradient(canvas, area, red, blue, 14); });
+                return;
+            }
+            ui::fill_gradient(canvas, area, red, blue, 14);
+            ui::draw_text_center(canvas, area, "A", ui::colors::white);
+        };
+        ui::detail::paint(node, painter);
+    }, 92, 48);
+    if (backend != Backend::GDI) {
+        const auto pixel = [&](int x, int y) { return rounded.at(y * 92 + x) & 0xffffffu; };
+        check(pixel(4, 4) == 0xffffff && (pixel(25, 10) >> 16) > (pixel(25, 37) >> 16) &&
+              (pixel(25, 10) & 255) < (pixel(25, 37) & 255), "rounded gradient ramp");
+    }
     const auto pixels = nina_test::render(backend, [&](Painter& painter) {
         ui::detail::Node node;
         node.paint = [](ui::Canvas& canvas) {

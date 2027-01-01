@@ -7,6 +7,10 @@ namespace {
 // 可能多出一个逻辑像素。保留控件的逻辑尺寸，用本次客户区校准画布的两条轴。
 ButtonPaint snapshot(Node& node, Canvas& canvas) {
     const auto window = hwnd(node);
+    const auto drawing = node.drawing;
+    const auto current = [&] {
+        return !node.destroying && node.handle == window && node.drawing == drawing && node.button_paint;
+    };
     RECT client{};
     if (!GetClientRect(window, &client)) {
         throw UIError(Error::native_failure, "GetClientRect");
@@ -19,9 +23,14 @@ ButtonPaint snapshot(Node& node, Canvas& canvas) {
     const float sx = static_cast<float>(client.right) / size.width;
     const float sy = static_cast<float>(client.bottom) / size.height;
     canvas.scale(sx / ratio, sy / ratio);
-    const auto state = SendMessageW(window, BM_GETSTATE, 0, 0);
+    // 状态和文字查询都可能经子类过程切换画笔，旧画布不能交给后安装的回调。
+    const bool numeric = node.kind == Kind::ProgressBar || node.kind == Kind::Slider;
+    const auto state = numeric ? 0 : SendMessageW(window, BM_GETSTATE, 0, 0);
+    if (!current()) { return {}; }
+    auto text = numeric ? std::string{} : get_text(node);
+    if (!current()) { return {}; }
     Rect bounds{{0, 0}, size};
-    return {bounds, get_text(node), node.hovered, (state & BST_PUSHED) != 0,
+    return {bounds, std::move(text), node.hovered, (state & BST_PUSHED) != 0,
             GetFocus() == window, IsWindowEnabled(window) != FALSE, node.backend};
 }
 
@@ -38,14 +47,21 @@ struct UpdateRegion {
 
 } // namespace
 
+Point slider_thumb(const Node& node) {
+    // 滑块有系统主题保留的左右留白，使用实际滑块中心，确保拖拽与绘制重合。
+    const auto window = hwnd(node);
+    const auto dpi = window_dpi(window);
+    RECT thumb{};
+    SendMessageW(window, TBM_GETTHUMBRECT, 0, reinterpret_cast<LPARAM>(&thumb));
+    return {logical((thumb.left + thumb.right) / 2, dpi), logical((thumb.top + thumb.bottom) / 2, dpi)};
+}
+
 void set_button_paint(Node& node, bool enabled) {
     if (enabled) {
         std::function<void(Canvas&)> paint = [&node](Canvas& canvas) {
-            auto callback = node.button_paint;
             const auto state = snapshot(node, canvas);
-            if (callback && state.bounds.size.width > 0 && state.bounds.size.height > 0) {
-                callback(canvas, state);
-            }
+            if (state.bounds.size.width <= 0 || state.bounds.size.height <= 0) { return; }
+            if (auto callback = node.button_paint) { callback(canvas, state); }
         };
         const auto backend = node.backend == GraphicsBackend::Auto ? GraphicsBackend::GDIPlus : node.backend;
         graphics::select_backend(node, backend);
@@ -121,7 +137,14 @@ LRESULT button_message(Node& node, UINT msg, WPARAM first, LPARAM second) {
     case WM_KEYDOWN:
     case WM_KEYUP:
     case BM_SETSTATE:
+    case BM_SETCHECK:
         InvalidateRect(window, nullptr, FALSE);
+        break;
+    case PBM_SETPOS:
+    case TBM_SETPOS:
+        if (node.kind == Kind::ProgressBar || node.kind == Kind::Slider) {
+            InvalidateRect(window, nullptr, FALSE);
+        }
         break;
     }
     return result;

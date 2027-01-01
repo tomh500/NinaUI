@@ -24,8 +24,31 @@ std::wstring font_family(const FontOptions& font) {
 
 namespace NinaUI::detail::graphics {
 
+// 仅首次使用 GDI+ 时启动。切换按钮绘制不应反复创建和停止 GDI+ 的后台线程。
+static thread_local std::shared_ptr<GdiPlusSession> plus_session;
+
+#ifdef NINA_TEST_BACKEND_FAILURE
+std::weak_ptr<void> observe_plus_session() { return plus_session; }
+#endif
+
+void release_gdiplus() noexcept {
+    plus_session.reset();
+}
+
+void draw_input_border(HDC dc, const RECT& bounds, int radius, Color edge, bool focused) {
+    const int width = bounds.right - bounds.left - 2;
+    const int height = bounds.bottom - bounds.top - 2;
+    if (width <= 1 || height <= 1) { return; }
+    if (!plus_session) { plus_session = std::make_shared<GdiPlusSession>(); }
+    const auto hold = plus_session;
+    // 非客户区矩形已经是物理像素。保留一像素空间用于描边抗锯齿。
+    GdiPlusPainter painter(dc, 96);
+    const Rect rect{{1, 1}, {width, height}};
+    painter.rounded_rect(rect, corner_diameter(rect.size, radius), edge, focused ? 2.0f : 1.2f, false);
+}
+
 struct DrawingState {
-    std::unique_ptr<GdiPlusSession> plus;
+    std::shared_ptr<GdiPlusSession> plus;
     std::unique_ptr<Direct2DSession> direct;
     bool painting = false;
 };
@@ -39,7 +62,7 @@ void select_backend(Node& node, GraphicsBackend requested) {
         requested = GraphicsBackend::GDI;
         break;
     case GraphicsBackend::GDIPlus:
-        state->plus = std::make_unique<GdiPlusSession>();
+        state->plus = plus_session ? plus_session : std::make_shared<GdiPlusSession>();
         break;
     case GraphicsBackend::Direct2D:
         state->direct = std::make_unique<Direct2DSession>(static_cast<HWND>(node.handle));
@@ -52,11 +75,12 @@ void select_backend(Node& node, GraphicsBackend requested) {
     extern void check_backend_commit(const Node&, GraphicsBackend);
     check_backend_commit(node, requested);
 #endif
+    if (state->plus) { plus_session = state->plus; }
     node.drawing = std::move(state);
     node.backend = requested;
 }
 
-void render(Node& node, HDC dc, unsigned dpi) {
+void render(Node& node, HDC dc, unsigned dpi, Point offset) {
     // 回调可能关闭窗口、切换后端或进入一个嵌套的消息循环。此处持有本帧状态，
     // 让外层先结束绘制并释放画笔，再释放旧后端，同时避免向同一个目标嵌套 BeginDraw。
     auto state = std::static_pointer_cast<DrawingState>(node.drawing);
@@ -77,9 +101,12 @@ void render(Node& node, HDC dc, unsigned dpi) {
     if (state->direct) {
         render_direct2d(node, *state->direct, dpi);
     } else if (state->plus) {
-        GdiPlusPainter painter(dc, dpi);
+        GdiPlusPainter painter(dc, dpi, offset);
         paint(node, painter);
     } else {
+        if ((offset.x || offset.y) && !SetViewportOrgEx(dc, -offset.x, -offset.y, nullptr)) {
+            throw UIError(Error::native_failure, "SetViewportOrgEx");
+        }
         GdiPainter painter(dc, dpi);
         paint(node, painter);
     }
@@ -132,15 +159,19 @@ void render_buffered(Node& node, HDC target, const RECT* update) {
     if ((update && !IntersectRect(&area, &client, update)) || IsRectEmpty(&area)) {
         return;
     }
-    // 保持窗口原点和完整画布坐标。目标 DC 的系统裁剪区还会排除子窗口和无效区之间的空隙。
-    PaintBuffer buffer(target, client.right, client.bottom);
-    if (!buffer.previous || !FillRect(buffer.dc, &area, GetSysColorBrush(COLOR_WINDOW))) {
+    // 拖动只暴露一小片背景。让位图本身裁掉其余像素，避免每次移动分配整窗位图。
+    const RECT patch{0, 0, area.right - area.left, area.bottom - area.top};
+    PaintBuffer buffer(target, patch.right, patch.bottom);
+    if (!buffer.previous || !FillRect(buffer.dc, &patch, GetSysColorBrush(COLOR_WINDOW))) {
         throw UIError(Error::native_failure, "paint bitmap");
     }
-    render(node, buffer.dc, dpi);
+    render(node, buffer.dc, dpi, {area.left, area.top});
+    if (!state->plus && (area.left || area.top) && !SetViewportOrgEx(buffer.dc, 0, 0, nullptr)) {
+        throw UIError(Error::native_failure, "SetViewportOrgEx");
+    }
     if (!node.destroying && node.handle == window && node.drawing == state &&
         !BitBlt(target, area.left, area.top, area.right - area.left, area.bottom - area.top,
-                buffer.dc, area.left, area.top, SRCCOPY)) {
+                buffer.dc, 0, 0, SRCCOPY)) {
         throw UIError(Error::native_failure, "BitBlt");
     }
 }

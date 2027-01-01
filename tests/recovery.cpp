@@ -43,6 +43,7 @@ Failure failure;
 
 #ifdef _WIN32
 namespace NinaUI::detail::graphics {
+std::weak_ptr<void> observe_plus_session();
 #else
 namespace NinaUI::detail::platform {
 #endif
@@ -125,6 +126,26 @@ void exercise(Backend requested) {
 
 int main() {
     try {
+#ifdef _WIN32
+        using ui::detail::graphics::observe_plus_session;
+        std::weak_ptr<void> first;
+        {
+            ui::Application session;
+            ui::Window window("GDI+");
+            ui::Button button(window, "复用");
+            check(observe_plus_session().expired(), "pure GDI started GDI+");
+            failure.armed = true;
+            expect_unavailable([&] { window.backend(Backend::GDIPlus); });
+            check(observe_plus_session().expired(), "failed setup retained GDI+");
+            ui::set_drawing(button, ui::ButtonFace{});
+            first = observe_plus_session();
+            ui::clear_drawing(button);
+            check(!first.expired(), "clearing a button stopped the active session");
+            window.backend(Backend::GDIPlus);
+            check(first.lock() == observe_plus_session().lock(), "different GDI+ sessions on one UI thread");
+        }
+        check(first.expired() && observe_plus_session().expired(), "shutdown retained GDI+");
+#endif
         ui::Application app;
         for (auto backend : {Backend::GDI, Backend::GDIPlus, Backend::Direct2D, Backend::Cairo}) {
             if (ui::supports(backend)) {

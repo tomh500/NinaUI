@@ -149,4 +149,12 @@ inline constexpr bool supports(GraphicsBackend backend) noexcept {
 #endif
 }
 
+/// @brief 选择支持抗锯齿和渐变的窗口绘图后端。Windows 选 GDI+，GTK 选 Cairo。
+/// @note 无原生后端时返回 Auto。普通窗口的默认后端保持不变。
+inline constexpr GraphicsBackend drawing_backend() noexcept {
+    if (supports(GraphicsBackend::GDIPlus)) { return GraphicsBackend::GDIPlus; }
+    if (supports(GraphicsBackend::Cairo)) { return GraphicsBackend::Cairo; }
+    return GraphicsBackend::Auto;
+}
+
 } // namespace NinaUI

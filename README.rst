@@ -388,12 +388,28 @@ CMake or select ``Workbench`` in NinaUI.sln. Rebuild the library and application
 clipping, stroke width and fonts. The same canvas selects GDI+, Direct2D, GDI or
 Cairo according to the window backend.
 
+For a first custom button, try the ButtonFace project in ``NinaUI.sln``
+or ``examples/tutorials/09_button_face.cpp``. The core library handles
+rounded corners, focus, hover, pressed and disabled states. Use
+``ui::drawing_backend()`` for GDI+ on Windows or Cairo on Linux.
+
+.. code-block:: cpp
+
+    ui::ButtonFace face{{67, 108, 233}};
+    face.gradient_end = ui::Color{41, 73, 195};
+    auto save = ui::create_button(window, "Save", face);
+    ui::set_size(save, {156, 48});
+
 Optional Modern themes provide Light/Dark/System palettes, configurable fonts,
 borders, shadows and animated button states. Call ``refresh_system_theme`` from
-an application timer to follow system changes. Windows native inputs share the
-palette; GTK inputs keep their system styling. Custom Modern scrollbars remain
-pending. GTK tables and trees currently use deprecated but available GTK 4 APIs.
-Runtime and interaction acceptance for these additions is NOT TESTED.
+an application timer to follow system changes. ``ui::modern::apply(window)``
+styles native inputs on Windows and scopes GTK input styles to the window.
+Use ``apply`` on individual switches, check boxes, radio buttons, sliders
+and progress bars. ``ui::modern::animate(bar, 80)`` retargets a running
+transition. See ``examples/modern/controls.cpp`` or run ModernControls.
+Scrollbars retain system styling. GTK tables and trees currently use deprecated
+but available GTK 4 APIs.
+
 The structured Modern style API follows the same free-function approach:
 ``set_style(window, defaults)``, ``set_style(button, local)``, ``get_style`` and
 ``clear_style``. Rules are C++ value configurations with optional properties,

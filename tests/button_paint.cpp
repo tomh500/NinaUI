@@ -1,4 +1,5 @@
 #include <NinaUI>
+#include "surface.h"
 #include <nina/native.h>
 #include <iostream>
 #include <stdexcept>
@@ -17,6 +18,112 @@ void check(bool condition, const char* reason) {
     if (!condition) {
         throw std::runtime_error(reason);
     }
+}
+
+void button_faces() {
+    ui::Window window("Faces");
+    ui::ButtonFace face{{20, 96, 180}};
+    auto button = ui::create_button(window, "保存", face);
+    const auto node = ui::detail::Access::node(button);
+    ui::ButtonPaint state;
+    state.bounds = {{}, {120, 40}};
+    state.text = button.text();
+    state.backend = node->backend;
+    const auto draw = [&] {
+        return nina_test::render(state.backend, [&](ui::detail::Painter& target) {
+            ui::detail::paint_button(*node, target, state);
+        }, 120, 40);
+    };
+    const auto sample = [&] { return draw().at(20 * 120 + 15) & 0xffffffu; };
+    face.background = {220, 30, 20};
+    check(sample() == 0x1460b4, "button did not retain its face by value");
+    state.hovered = true;
+    check(sample() != 0x1460b4, "missing hover color");
+    state.pressed = true;
+    const auto pressed = sample();
+    state.enabled = false;
+    check(pressed != 0x1460b4 && sample() != pressed, "missing active or disabled color");
+    state.hovered = state.pressed = false;
+    state.enabled = true;
+    face.radius = INT32_MAX;
+    face.gradient_end = ui::Color{0, 48, 240};
+    face.border = ui::Color{110, 90, 130};
+    int icons = 0;
+    face.icon = ui::ButtonGraphic{{16, 16}, ui::Drawing([&](ui::Canvas& canvas) {
+        ++icons;
+        canvas.fill_circle({8, 8}, 6, ui::colors::white);
+    })};
+    ui::set_drawing(button, face);
+    state.focused = true;
+    const auto pixels = draw();
+    check(icons == 1 && (pixels.at(0) & 0xffffffu) == 0xffffffu &&
+          (pixels.at(9 * 120 + 36) & 255) < (pixels.at(30 * 120 + 36) & 255),
+          "rounded gradient or icon");
+    state.bounds.size = {8, 6};
+    draw();
+    check(icons == 1, "tiny face attempted to draw icon");
+    ui::clear_drawing(button);
+    check(!node->button_paint && button.text() == "保存", "native label lost after face");
+}
+
+void drawing_composition() {
+    ui::Window window("Composition", {320, 160});
+    int icons = 0;
+    int frames = 0;
+    ui::ButtonGraphic icon{{20, 10}, ui::Drawing([&](ui::Canvas& canvas) {
+        ++icons;
+        canvas.fill_rect({{-30, -30}, {80, 70}}, {0, 148, 72});
+    })};
+    auto button = ui::create_button(window, "组合", [&](ui::ButtonCanvas& g) {
+        ++frames;
+        check(ui::text(g) == "组合" && ui::enabled(g) && ui::pressed(g) && !ui::hovered(g) &&
+              ui::focused(g) && ui::bounds(g).size.width == 96, "ButtonCanvas state");
+        ui::fill_round_rect(g, 0, {24, 40, 56});
+        ui::draw_graphic(g, {{16, 8}, {32, 16}}, icon);
+        struct Interrupted {};
+        try {
+            ui::ButtonGraphic failing{{12, 12}, ui::Drawing([](ui::Canvas& canvas) {
+                canvas.save();
+                canvas.translate(80, 80);
+                throw Interrupted{};
+            })};
+            g.draw_graphic(failing);
+            throw std::runtime_error("lost graphic error");
+        } catch (const Interrupted&) {}
+        g.canvas().fill_rect({{72, 8}, {12, 12}}, {48, 80, 112});
+    });
+    auto node = ui::detail::Access::node(button);
+    const auto handle = node->handle;
+    ui::ButtonPaint state;
+    state.bounds = {{0, 0}, {96, 32}};
+    state.text = button.text();
+    state.focused = state.pressed = true;
+    const auto draw = [&] {
+        return nina_test::render(node->backend, [&](ui::detail::Painter& painter) {
+            ui::detail::paint_button(*node, painter, state);
+        }, state.bounds.size.width, state.bounds.size.height);
+    };
+    const auto pixels = draw();
+    const auto rgb = [&](int x, int y) { return pixels.at(y * 96 + x) & 0xffffffu; };
+    check(frames == 1 && icons == 1 && rgb(20, 16) == 0x009448 && rgb(12, 16) == 0x182838 &&
+          rgb(52, 16) == 0x182838 && rgb(78, 14) == 0x305070, "graphic clip or state restoration");
+
+    ui::set_drawing(button, [&](auto& g) { ui::draw_icon_text(g, icon, ui::colors::black, 20, 6); });
+    state.bounds.size.width = 51;
+    draw();
+    check(icons == 1, "narrow button did not reserve its label");
+    state.bounds.size.width = 52;
+    draw();
+    check(icons == 2, "icon missing at exact size limit");
+    ui::set_drawing(button, icon);
+    draw();
+    ui::set_drawing(button, icon.drawing);
+    draw();
+    ui::clear_drawing(button);
+    check(icons == 4 && !node->button_paint && handle == node->handle && button.text() == "组合",
+          "changing graphic replaced native identity");
+    auto sized = ui::create_button(window, "图形", icon);
+    check(sized.size().width == 20 && sized.size().height == 10, "button ignored graphic design size");
 }
 
 void click(ui::Button& button) {
@@ -181,6 +288,8 @@ int main(int argc, char** argv) {
             return 1;
 #endif
         }
+        drawing_composition();
+        button_faces();
         ui::start_timer(10000, [] { throw std::runtime_error("button paint timeout"); });
         for (auto backend : {Backend::Auto, Backend::GDI, Backend::GDIPlus, Backend::Direct2D, Backend::Cairo}) {
             if (ui::supports(backend)) {

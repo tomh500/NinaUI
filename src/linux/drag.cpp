@@ -119,8 +119,7 @@ void update_drag(GtkGesture* gesture, double dx, double dy, gpointer data, bool 
             bounds.position.y = offset + static_cast<int>(std::clamp<std::int64_t>(
                 static_cast<std::int64_t>(state->origin.y) - origin_scroll + shift_y, 0, bottom));
             if (bounds.position.x != node->bounds.position.x || bounds.position.y != node->bounds.position.y) {
-                set_bounds(*node, bounds);
-                node->bounds = bounds;
+                set_child_bounds(*node, bounds, false);
             }
         }
         if (ended) {
