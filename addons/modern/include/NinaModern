@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <NinaUI>
+#include <chrono>
 
 #if defined(_WIN32) && defined(_MSC_VER) && !defined(NINA_NO_AUTOLINK)
 #pragma comment(lib, "NinaModern.lib")
@@ -15,18 +16,50 @@ inline constexpr Style primary = Style::Accent;
 /// @brief 明暗配色选择，System 在 refresh_system_theme 时查询系统。
 enum class ThemeMode { Light, Dark, System };
 
+/// @brief 动画速度曲线。Linear 匀速，EaseOut 先快后慢，Smooth 两端平缓。
+enum class Easing { Linear, EaseOut, Smooth };
+
+/// @brief 按值保存一次数值过渡。每个独立变化的属性使用一个实例，跨帧保留。
+class Motion {
+public:
+    /// @brief 从指定值开始。零时长立即到达目标。
+    explicit Motion(float initial = 0.0f);
+
+    /// @brief 计算当前帧的值，未到终点时才请求下一帧。切换目标从当前位置继续。
+    float update(Canvas& canvas, float target,
+                 std::chrono::milliseconds duration = std::chrono::milliseconds{160},
+                 Easing easing = Easing::EaseOut);
+
+    /// @brief 跳转到指定值，停止当前过渡。
+    void reset(float value);
+
+private:
+    float from_{};
+    float target_{};
+    std::chrono::steady_clock::time_point since_{};
+    std::chrono::milliseconds duration_{};
+    Easing easing_ = Easing::EaseOut;
+};
+
+/// @copydoc Motion::update
+inline float animate(Motion& motion, Canvas& canvas, float target,
+                     std::chrono::milliseconds duration = std::chrono::milliseconds{160},
+                     Easing easing = Easing::EaseOut) {
+    return motion.update(canvas, target, duration, easing);
+}
+
 /// @brief 可保存和复用的配色。surface 应匹配父窗口在按钮周围的纯色背景。
 struct Theme {
     Color surface{255, 255, 255};
-    Color accent{0, 95, 184};
-    Color foreground{28, 31, 37};
+    Color accent{44, 84, 213};
+    Color foreground{25, 33, 50};
     Color on_accent{255, 255, 255};
-    int radius = 5;
+    int radius = 8;
     bool motion = true;
     FrameClock frame_clock = FrameClock::Timer;
     FontOptions font{"Sans", 14, false, TextAlign::Center};
-    Color border{176, 180, 188};
-    Color shadow{0, 0, 0, 24};
+    Color border{200, 208, 222};
+    Color shadow{22, 41, 82, 20};
     int shadow_offset = 1;
 };
 
@@ -69,7 +102,7 @@ void set_style(Window& window, const ButtonStyle& style);
 ButtonStyle get_style(const Window& window);
 /// @brief 清除容器本地规则并刷新后代按钮。
 void clear_style(Window& window);
-/// @brief 更新全局配色并重绘已注册的窗口和按钮，原生输入配色仅支持 Windows。
+/// @brief 更新全局配色并重绘已注册的窗口、输入控件和按钮。
 void set_theme(const ThemeOptions& options);
 /// @brief 返回当前解析后的全局配色副本。
 Theme theme();
@@ -79,9 +112,35 @@ bool refresh_system_theme();
 /// @brief 重绘所有已注册控件，并重新应用窗口原生输入配色。
 void refresh();
 
-/// @brief 注册窗口以跟随全局主题。Windows 同步已有和后来创建的原生输入控件。
-/// @note GTK 仅注册重绘，输入框、下拉框和滚动条继续使用 GTK 系统主题。
+/// @brief 注册窗口以跟随全局主题，原生输入框和下拉框随窗口切换配色。
+/// @note GTK 只在已注册的窗口内应用样式，滚动条继续使用系统主题。
 Window& apply(Window& window);
+/// @brief 给原生开关应用当前主题，保留原有开关状态、焦点和事件。
+Switch& apply(Switch& control);
+/// @brief 给原生进度条应用当前主题，保留原有范围和数值。
+ProgressBar& apply(ProgressBar& progress);
+/// @brief 为水平滑块应用当前主题，保留系统键盘与拖拽处理。
+Slider& apply(Slider& slider);
+/// @brief 为原生复选框应用当前主题。
+CheckBox& apply(CheckBox& box);
+/// @brief 为原生单选按钮应用当前主题，保留分组行为。
+RadioButton& apply(RadioButton& button);
+/// @brief 恢复系统开关外观。
+void clear_style(Switch& control);
+/// @brief 停止进度动画并恢复系统外观。
+void clear_style(ProgressBar& progress);
+/// @brief 恢复系统滑块外观。
+void clear_style(Slider& slider);
+/// @brief 恢复系统复选框外观。
+void clear_style(CheckBox& box);
+/// @brief 恢复系统单选按钮外观。
+void clear_style(RadioButton& button);
+/// @brief 从当前值平滑更新原生进度。再次调用会替换前一次目标，关闭动效时直接到达终点。
+void animate(ProgressBar& progress, int target,
+             std::chrono::milliseconds duration = std::chrono::milliseconds{220},
+             Easing easing = Easing::EaseOut);
+/// @brief 停止进度动画，保留当前值。
+void stop_animation(ProgressBar& progress);
 /// @brief 按钮跟随全局主题，保留原生点击、拖动与键盘行为。
 Button& apply(Button& button, Style style = Style::Accent,
               GraphicsBackend backend = GraphicsBackend::Auto);

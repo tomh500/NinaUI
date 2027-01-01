@@ -50,8 +50,7 @@ void update_drag(Node& node, DragState& state, LPARAM location) {
     bounds.position.x = std::clamp(logical(cursor.x - anchor_x, dpi), 0, right);
     bounds.position.y = scroll_offset(*parent) + std::clamp(logical(cursor.y - anchor_y, dpi), 0, bottom);
     if (bounds.position.x != node.bounds.position.x || bounds.position.y != node.bounds.position.y) {
-        set_bounds(node, bounds);
-        node.bounds = bounds;
+        set_child_bounds(node, bounds, false);
     }
 }
 

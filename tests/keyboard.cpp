@@ -1,5 +1,7 @@
 #include <NinaUI>
 #include <nina/native.h>
+#include <chrono>
+#include <thread>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -22,6 +24,8 @@ void check(bool ok, const char* message) {
 
 // 只向本测试的窗口发送消息或信号，不改变焦点或系统键盘状态。
 void press(const ui::Window& window, unsigned native) {
+    // 将各次投递隔开，只向测试窗口投递单个按键。
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
 #ifdef _WIN32
     SendMessageW(static_cast<HWND>(ui::native::handle(window)), WM_KEYDOWN, native, 1);
 #else

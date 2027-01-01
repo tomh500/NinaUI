@@ -303,9 +303,35 @@ void combo_items() {
     expect(ui::Error::destroyed, [&] { replacement.item_enabled(0, false); });
 }
 
+void native_text(ui::Window& window) {
+    const auto label = ui::to_utf8(L"中文 · 日本語 🙂");
+    auto button = ui::create_button(window, label);
+    auto editor = ui::create_text_box(window, label);
+    ui::set_title(window, label);
+    check(ui::get_text(button) == label && ui::get_text(editor) == label && ui::get_title(window) == label,
+          "native UTF-8 round trip");
+#ifdef _WIN32
+    const auto wide = ui::to_wide(label);
+    const auto handle = static_cast<HWND>(ui::native::handle(editor));
+    std::wstring actual(GetWindowTextLengthW(handle) + 1, L'\0');
+    const auto count = GetWindowTextW(handle, actual.data(), static_cast<int>(actual.size()));
+    actual.resize(count);
+    check(IsWindowUnicode(handle) && actual == wide, "Win32 UTF-16 contents");
+    check(SetWindowTextW(handle, L"外部修改 🌱") != FALSE, "SetWindowTextW");
+#else
+    auto* handle = GTK_EDITABLE(ui::native::handle(editor));
+    check(label == gtk_editable_get_text(handle), "GTK UTF-8 contents");
+    gtk_editable_set_text(handle, "外部修改 🌱");
+#endif
+    check(ui::get_text(editor) == ui::to_utf8(L"外部修改 🌱"), "native edit round trip");
+    expect(ui::Error::invalid_argument, [&] { ui::set_text(button, std::string("a\0b", 3)); });
+    check(ui::get_text(button) == label, "embedded zero truncated text");
+}
+
 void controls() {
     ui::Application app;
     ui::Window window("Controls", {400, 300});
+    native_text(window);
     list_creation_rollback<ui::ComboBox>(window);
     list_creation_rollback<ui::ListBox>(window);
     ui::WidgetOptions popup;

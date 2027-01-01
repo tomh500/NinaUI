@@ -492,6 +492,7 @@ void shutdown() {
         CloseHandle(std::exchange(frame_alarm, nullptr));
     }
     release_auxiliary();
+    graphics::release_gdiplus();
     UnregisterClassW(kClassName, GetModuleHandleW(nullptr));
     if (dpi_api.previous) {
         dpi_api.set_thread(dpi_api.previous);
@@ -622,6 +623,11 @@ void set_bounds(Node& node, Rect bounds) {
 void set_visible(Node& node, bool visible) {
     // ShowWindow 的返回值表示之前是否可见，不是调用成功与否。
     ShowWindow(hwnd(node), visible ? SW_SHOW : SW_HIDE);
+    // WM_SHOWWINDOW 先于样式修改。外层调用返回时，内层的显隐请求可能已经被覆盖。
+    while (!node.destroying && node.handle && node.visible != visible) {
+        visible = node.visible;
+        ShowWindow(hwnd(node), visible ? SW_SHOW : SW_HIDE);
+    }
 }
 
 void set_enabled(Node& node, bool enabled) {

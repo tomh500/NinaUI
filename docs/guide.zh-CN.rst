@@ -1,16 +1,11 @@
 NinaUI 中文使用指南
 =========================
 
-从一个能输入名字、点击按钮和显示问候的应用开始。它在 Windows 上使用系统控件，
-在 Linux 上使用 GTK 4。应用只需包含 ``<NinaUI>``。
-源码和传入的字符串使用 UTF-8。最低要求为 C++17，以下完整程序也可用 C++20 编译。
+本指南涵盖 1.1.0 和标注的 1.2 开发版功能。示例使用 C++17 和 UTF-8，
+在 Windows 上使用系统控件，在 Ubuntu 上使用 GTK 4。
 
-此指南适用于 NinaUI 1.1.0，涵盖原生控件、绘图组合、布局、主题与帧时钟。
-从旧版升级时，请同时更换头文件和静态库，然后重新构建应用。
-1.2 开发版对核心初始化及 Modern 符号增加 ABI 修订校验。若链接器报告
-ABI 修订不一致或找不到版本化符号，请检查包含目录和库目录是否来自同一份源码或 SDK。
-应用传给 NinaUI 的字符串必须为 UTF-8，其他来源（包括系统异常的 what()）
-要根据原始编码转换后再传入。
+升级时请同时更换头文件和静态库并重新编译。遇到 ABI 修订不一致或找不到版本化符号时，
+请检查包含目录与库目录是否来自同一份 SDK。
 
 项目采用 `MIT 许可证 <../LICENSE>`_。
 
@@ -26,10 +21,22 @@ UTF-16、系统宽字符串、C++17 和 C++20 的 u8 字面量。``to_utf16`` �
 ``local_to_utf8`` 只用于明确来自 Windows ANSI 代码页或 Linux 当前 locale 的字节。
 普通 UI 文本拒绝内嵌零字节和非法 Unicode，避免字符串截断。
 
+MSVC 请用 ``/utf-8`` 编译。把 UTF-8 的 ``std::string`` 交给 NinaUI，
+调用 Win32 的 W 系列函数时才用 ``to_wide`` 得到 ``std::wstring``。
+从原生接口读回的宽字符串用 ``to_utf8`` 转回。直接强转指针会误读字节。
+Windows 的 ``wchar_t`` 为 16 位，Ubuntu 上为 32 位，含 emoji 时长度也会不同。
+
+Ubuntu 下先用 ``locale charmap`` 确认环境编码，再用
+``fc-match ':charset=4e2d'`` 查看中文字体匹配结果。若 UTF-8 往返一致却出现方框，
+检查字体是否覆盖该字符。用户字体放在 ``~/.local/share/fonts`` 后可用
+``fc-cache -f`` 刷新缓存，再重新打开应用。
+
 .. code-block:: cpp
 
     auto title = NinaUI::to_utf8(u"星系调试台");
     auto native = NinaUI::to_utf16(title);
+    auto wide = NinaUI::to_wide(title);
+    auto restored = NinaUI::to_utf8(wide);
     auto valid = NinaUI::is_valid_utf8(title);
 
 Legacy 默认关闭。CMake 工程可在 add_subdirectory 之前开启
@@ -370,7 +377,8 @@ UI 线程可用 ``start_timer`` 定期检查结果，在本线程更新控件。
   网格的直接子项不接受 ``fixed`` 和 ``stretch``。需要不同列宽时可以改用多组横排。
 * 隐藏的控件保留位置。销毁控件后，后面的项目会补上空位。移动 C++ 变量不会改变排版。
   ``ui::column(window, {})`` 也可以解除布局，现有控件保留最后的位置和大小。
-* 窗口太小时，固定尺寸和最小尺寸会优先保留，超出客户区的部分可能被裁掉。
+* 窗口太小时，布局保留测量出的最小尺寸。超出可见区域的部分会被裁剪。
+  纵向滚动窗口保留完整测量高度，可用滚动查看下方内容。
   GTK 主题可能为文字和边框保留更大的最小尺寸。
 
 长表单可以像随手记示例一样，先写 ``ui::WindowOptions form{"随手记", {520, 340}};``，
@@ -611,6 +619,36 @@ GTK 下拉框会额外显示一个空白占位行。设置 ``text(value)`` 会�
 
 创建时直接画按钮（1.2 开发版）
 ----------------------------------------
+
+第一次自绘可以先用 ``ButtonFace``。只要指定底色和标签，就有圆角、悬停、按下、
+禁用和焦点状态。下面的示例再加一个渐变终点。点击处理和绘制彼此独立。
+
+.. code-block:: cpp
+
+    #include <NinaUI>
+    namespace ui = NinaUI;
+
+    int main() {
+        ui::init();
+        auto window = ui::create_window("设置", {320, 144});
+        ui::set_backend(window, ui::drawing_backend());
+        ui::ButtonFace face{{67, 108, 233}};
+        face.gradient_end = ui::Color{41, 73, 195};
+        auto save = ui::create_button(window, "保存", face);
+        ui::set_position(save, {82, 48});
+        ui::set_size(save, {156, 48});
+        ui::on_click(save, [&] { ui::set_text(save, "已保存"); });
+        ui::show(window);
+        const auto result = ui::run();
+        ui::shutdown();
+        return result;
+    }
+
+``face.radius`` 默认为 8，设为 0 可用直角。``face.surface`` 取按钮周围的纯色背景，
+``face.icon`` 可以放左侧图形。修改配置后用 ``ui::set_drawing(save, face)`` 重新应用。
+窗口用 ``drawing_backend()`` 选择 Windows GDI+ 或 Linux Cairo，按钮单独选择画笔。
+绘制圆角渐变和排版文字时，在画布上调用 ``fill_gradient`` 和 ``draw_text_center``。
+可以直接运行 VS 的 ButtonFace 项目或 ``examples/tutorials/09_button_face.cpp``。
 
 绘图回调只负责当前帧。把业务动作放在点击回调中，窗口恢复或焦点改变时就不会重复执行。
 
@@ -936,7 +974,8 @@ MSVC 运行库，Linux 目标机器需能加载系统 GTK、Cairo 和 Pango 等�
 Windows 原生构建默认请求 Common Controls v6 主题。需要由宿主自行管理清单时，
 在配置 NinaUI 时使用 ``-DNINA_WINDOWS_VISUAL_STYLES=OFF``。可选的 Modern 组件
 通过上面的按钮绘制接口提供圆角、强调色和状态过渡，在两个桌面后端都能使用。
-它只改变显式调用 ``apply`` 的按钮。当前版本未提供整个窗口的 WinUI 3 主题。
+给按钮调用 ``apply`` 只改变该按钮。给窗口调用 ``apply`` 可让输入框与下拉框跟随主题。
+窗口标题栏继续由系统绘制。
 
 CMake 默认关闭 Modern，原生 VS 方案包含独立的 Modern 项目。在 NinaUI 源码根目录重新配置、构建并安装到单独的前缀。
 Windows 使用以下 PowerShell 命令。
@@ -1124,11 +1163,41 @@ Native 和 Modern 共用同一套原生资源、事件和输入行为。只有�
 System 模式需要应用定期调用 ``refresh_system_theme``；Modern 示例使用 500 毫秒 UI 定时器。
 窗口的自定义绘制回调可读取 ``modern::theme()`` 填充背景。
 
-按钮保留 Hover、Pressed、Disabled、Focus 状态与平滑过渡。Windows 输入框和下拉框
-复用原生主题配色，嵌套容器随全局主题更新；GTK 输入控件继续遵循系统主题。
-自定义现代滚动条和完整跨平台输入外观仍为待办。本轮只编译，未启动示例或运行测试，
-视觉、键盘、辅助功能、DPI、重入和资源释放的运行验收均为 NOT TESTED。
-样式与语法：参考 filesystem 的混合设计
+按钮保留悬停、按下、禁用和焦点状态。Windows 保留原生输入、选区和下拉行为，
+并绘制圆角边框。GTK 只给注册窗口内的输入控件设置样式。滚动条沿用系统外观。
+
+让滑块控制进度动画
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+在已有的窗口中加入以下代码。滑块连续变化时，进度从当前位置转向新目标。
+示例里的 ``slider`` 和 ``bar`` 要一直保留到 ``ui::run()`` 返回。
+
+.. code-block:: cpp
+
+    auto slider = ui::create_slider(window);
+    auto bar = ui::create_progress_bar(window);
+    ui::modern::apply(slider).position(24, 24).size(240, 32);
+    ui::modern::apply(bar).position(28, 72).size(232, 12);
+    ui::on_change(slider, [&] {
+        ui::modern::animate(bar, slider.value());
+    });
+
+进度默认用 220 毫秒缓出。第三个参数可传 ``std::chrono::milliseconds{150}``，
+第四个参数可选 ``ui::modern::Easing`` 的 ``Linear``、``EaseOut`` 或 ``Smooth``。
+``ui::modern::stop_animation(bar)`` 保留当前值。传入零时长可以立即到达目标。
+目标值要在进度条的范围内。动画关闭时也会直接到达目标。
+
+开关、复选框、单选按钮、滑块、进度条都可以单独调用 ``ui::modern::apply``，
+调用 ``ui::modern::clear_style`` 可恢复这五类控件的原生外观。
+完整示例见 VS 的 ModernControls 项目或 ``examples/modern/controls.cpp``。
+
+自绘按钮也可以让数值跟随状态过渡。例如在按钮绘制回调外保存一个
+``ui::modern::Motion radius{8.0f};``，在回调内调用
+``ui::modern::animate(radius, canvas, hovered ? 14.0f : 8.0f)``，
+用返回的数值绘制圆角。每个属性单独保存一份 Motion，默认过渡 160 毫秒。
+只要目标还没到达，它就会请求下一帧。
+
+样式与语法的混合设计
 ----------------------------------------
 
 NinaUI 以自由函数提供日常操作，以轻量资源对象封装原生所有权、移动语义和析构。

@@ -52,6 +52,7 @@ struct KeyboardState {
 };
 
 void press(ui::Application& app, WPARAM key, bool shift = false) {
+    Sleep(400);
     const HWND target = GetFocus();
     check(target != nullptr, "missing focus");
     check(GetForegroundWindow() != GetAncestor(target, GA_ROOT), "test window took foreground");

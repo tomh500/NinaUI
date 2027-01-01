@@ -4,8 +4,7 @@
 
 namespace NinaUI::detail::graphics {
 
-// 只有明确选择 GDI+ 的窗口才获得令牌。绘图回调可随时关闭窗口或切换后端，
-// render 会把当前令牌保留到本次 Graphics 和所有 GDI+ 对象析构完成之后。
+// UI 线程和正在绘制的窗口共享令牌。即使回调关闭应用，也要等本帧 Graphics 析构后再停止。
 class GdiPlusSession {
 public:
     GdiPlusSession() {
@@ -68,7 +67,7 @@ inline void build_plus_path(Gdiplus::GraphicsPath& path, const Path& shape) {
 
 class GdiPlusPainter final : public Painter {
 public:
-    GdiPlusPainter(HDC dc, unsigned dpi) : graphics_(dc) {
+    GdiPlusPainter(HDC dc, unsigned dpi, Point offset = {}) : graphics_(dc) {
         check_plus(graphics_.GetLastStatus(), "GDI+ Graphics");
         check_plus(graphics_.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias), "SetSmoothingMode");
         // 逻辑矩形的整数边界应在两个像素中心之间。窗口和按钮共用此设置，
@@ -76,6 +75,8 @@ public:
         check_plus(graphics_.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf), "SetPixelOffsetMode");
         // 固定像素单位后只通过矩阵应用一次 DPI，防止默认页面单位造成双重缩放。
         check_plus(graphics_.SetPageUnit(Gdiplus::UnitPixel), "SetPageUnit");
+        // 局部缓冲的原点偏移已经是物理像素，必须先平移再前乘 DPI 缩放。
+        if (offset.x || offset.y) { translate(-static_cast<float>(offset.x), -static_cast<float>(offset.y)); }
         scale(dpi / 96.0f, dpi / 96.0f);
     }
 
@@ -95,6 +96,7 @@ public:
     }
 
     void rounded_rect(Rect bounds, int diameter, Color color, float width, bool fill) override {
+        if (fill && !graphics_.IsVisible(plus_bounds(bounds))) { return; }
         // GDI+ 自动用直线连接相邻的圆弧。一次填充闭合路径，避免半透明图形拼接处叠色。
         Gdiplus::GraphicsPath path;
         check_plus(path.GetLastStatus(), "GDI+ GraphicsPath");
@@ -196,6 +198,8 @@ public:
         }
         auto family = font_family(font);
         auto content = platform::wide(value);
+        // 先校验 UTF-8。局部重绘时，区域外的标签无需创建字体和执行文本布局。
+        if (!graphics_.IsVisible(plus_bounds(bounds))) { return; }
         int style = font.bold ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular;
         Gdiplus::Font face(family.c_str(), font.size, style, Gdiplus::UnitPixel);
         check_plus(face.GetLastStatus(), "GDI+ Font");

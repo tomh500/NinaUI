@@ -28,6 +28,12 @@ void redraw(Node& node, Rect area);
 void set_backend(Node& node, GraphicsBackend backend);
 void set_button_paint(Node& node, bool enabled);
 void set_control_theme(Node& window, std::optional<ControlTheme> theme);
+void set_modern_inputs(Node& window, const ControlTheme& theme, Color border, Color accent, bool motion);
+#ifdef _WIN32
+Point slider_thumb(const Node& node);
+#else
+void clear_modern_input(Node& node);
+#endif
 FontMetrics message_font(const Node& window);
 void set_control_paint(Node& node, std::function<void(Canvas&, const ControlPaint&)> callback);
 void set_draggable(Node& node, bool enabled);

@@ -37,6 +37,48 @@ void draw_scene(ui::Canvas& canvas, Backend backend) {
     ui::fill_rect(canvas, {{4, 2}, {14, 10}}, blue);
 }
 
+#ifdef _WIN32
+void partial_paint(Backend backend) {
+    ui::WindowOptions options{"Partial", {192, 144}};
+    options.backend = backend;
+    ui::Window window(options);
+    auto node = ui::detail::Access::node(window);
+    window.on_paint([&](ui::Canvas& canvas) {
+        canvas.save();
+        draw_scene(canvas, backend);
+        canvas.restore();
+        if (backend == Backend::GDIPlus) {
+            canvas.fill_gradient({{17, 29}, {101, 52}}, {58, 114, 236}, {22, 67, 181}, 11);
+            canvas.draw_text_center({{17, 29}, {101, 52}}, "Nina", ui::colors::white);
+        }
+    });
+    const auto handle = static_cast<HWND>(node->handle);
+    RECT client{};
+    check(GetClientRect(handle, &client) != FALSE, "partial client size");
+    const auto render = [&](const RECT* dirty) {
+        return nina_test::render_dc([&](HDC dc) {
+            PatBlt(dc, 0, 0, client.right, client.bottom, BLACKNESS);
+            ui::detail::graphics::render_buffered(*node, dc, dirty);
+        }, client.right, client.bottom);
+    };
+    const auto full = render(nullptr);
+    for (auto part : {RECT{13, 9, 147, 94}, RECT{29, 83, 210, 191}, RECT{87, 32, 88, 89}}) {
+        const auto patch = render(&part);
+        for (int y = 0; y < client.bottom; ++y) {
+            for (int x = 0; x < client.right; ++x) {
+                const auto index = y * client.right + x;
+                const auto expected = PtInRect(&part, {x, y}) ? full[index] : 0u;
+                if ((patch[index] & 0xffffffu) != (expected & 0xffffffu)) {
+                    std::cerr << "backend " << static_cast<int>(backend) << " at " << x << ',' << y
+                              << " expected " << std::hex << expected << " got " << patch[index] << std::dec << '\n';
+                    throw std::runtime_error("partial repaint mismatch");
+                }
+            }
+        }
+    }
+}
+#endif
+
 void compare(Backend backend) {
     std::cout << "backend " << static_cast<int>(backend) << std::endl;
     const auto expected = nina_test::reference(backend);
@@ -96,6 +138,13 @@ void compare(Backend backend) {
 
 int main() {
     try {
+#ifdef _WIN32
+        {
+            ui::Application app;
+            partial_paint(Backend::GDI);
+            partial_paint(Backend::GDIPlus);
+        }
+#endif
         for (auto backend : {Backend::GDI, Backend::GDIPlus, Backend::Direct2D, Backend::Cairo}) {
             if (ui::supports(backend)) {
                 compare(backend);

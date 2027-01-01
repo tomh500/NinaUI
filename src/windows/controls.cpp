@@ -316,6 +316,9 @@ LRESULT CALLBACK control_proc(HWND window, UINT msg, WPARAM first, LPARAM second
                         }
                         return result;
                     }
+                    if (msg == CB_SETCURSEL && first >= node->items.size()) {
+                        first = static_cast<WPARAM>(-1);
+                    }
                     if (msg == CB_SETCURSEL && static_cast<int>(first) >= 0 &&
                         !combo_item_enabled(*node, static_cast<int>(first))) {
                         return CB_ERR;
@@ -443,7 +446,8 @@ bool draw_combo_item(std::uint64_t parent, const DRAWITEMSTRUCT& item) {
     }
     if (index >= 0 && index < static_cast<int>(node->items.size())) {
         auto rect = item.rcItem;
-        rect.left += physical(3, window_dpi(item.hwndItem));
+        rect.left += physical(theme_node && theme_node->control_theme && (item.itemState & ODS_COMBOBOXEDIT) ? 9 : 3,
+                              window_dpi(item.hwndItem));
         DrawTextW(item.hDC, text.c_str(), static_cast<int>(text.size()), &rect,
                   DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
     }
@@ -527,7 +531,7 @@ void route_control(std::uint64_t parent, HWND window, UINT msg, WPARAM first) {
         dispatch(token, Event::Change);
         return;
     }
-    if (code == BN_CLICKED && (node->kind == Kind::Button || node->kind == Kind::Label ||
+    if (code == BN_CLICKED && IsWindowEnabled(window) && (node->kind == Kind::Button || node->kind == Kind::Label ||
                                node->kind == Kind::CheckBox || node->kind == Kind::RadioButton)) {
         if (node->kind == Kind::RadioButton && !get_value(*node)) {
             set_value(*node, 1);
